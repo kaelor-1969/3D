@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+/work/*.zip
+/work/*.tgz
+/work/*.gz
+/work/godot/
+/work/bunny/
+/work/babylon/
+
+# Local archives and optional benchmark assets
+/Cube-project.zip
+/Cube.html
+__pycache__/
+/work/RobotExpressive*.glb
+/work/Stanford-Bunny*.glb
+/work/bunny-large-hole-timing.json

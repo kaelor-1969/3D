@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مکعب | ویرایشگر سه‌بعدی</title>
+<style>/* EDITOR_STYLES */</style>
+<div id="root"></div>
+<!--LIBS-->
+<script>
+const h=React.createElement, {useState,useRef}=React;
+const colors=['#ff7369','#80d996','#69aaff'], axes=['X','Y','Z'];
+const format=n=>n.toLocaleString('fa-IR',{maximumFractionDigits:3});
+function icon(path,size=20,color='currentColor'){
+ return h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:color,strokeWidth:1.7,'aria-hidden':true},h('path',{d:path}));
+}
+const cubeIcon='M12 2 22 7.5V17L12 22 2 17V7.5Z M2 7.5 12 13 22 7.5 M12 13V22';
+const home=[.68,.46,1];
+const symbol={'متر':'m','سانتی‌متر':'cm','میلی‌متر':'mm','اینچ':'in','فوت':'ft'};
+const units={'متر':1,'سانتی‌متر':100,'میلی‌متر':1000,'اینچ':1/.0254,'فوت':1/.3048};
+<!--EDITOR-->
+function App(){
+ const [verts,update]=useState(initial),[mode,choose]=useState(1),[axis,constrain]=useState(-1);
+ const [faces,setFaces]=useState(openCubeFaces);
+ const edges=React.useMemo(()=>meshEdges(faces),[faces]);
+ const patch=missingQuad(edges.filter(edge=>edge.count===1));
+ const dims=size(verts),setDims=values=>{setCam(cam.slice(0,3));update(resized(verts,values))};
+ const [cam,setCam]=useState(home),[grid,setGrid]=useState(true),[measure,setMeasure]=useState(true),[locked,setLocked]=useState(false);
+ const [edit,setEdit]=useState(null);
+ const [imported,setImported]=useState(null),[loading,setLoading]=useState(false),[message,setMessage]=useState('');
+ const [exporting,setExporting]=useState(false),[exportResult,setExportResult]=useState(null);
+ const [repairResult,setRepairResult]=useState(null);
+ const [history,setHistory]=useState({undo:[],redo:[]});
+ const [compareBefore,setCompareBefore]=useState(false);
+ const [intersectionScan,setIntersectionScan]=useState(null);
+ const [scanning,setScanning]=useState(false);
+ const [solidPreview,setSolidPreview]=useState(null),[showSolid,setShowSolid]=useState(true);
+ const [projectSaving,setProjectSaving]=useState(false);
+ const [batching,setBatching]=useState(false),[fileBatch,setFileBatch]=useState([]);
+ const [command,setCommand]=useState(''),[commandStatus,setCommandStatus]=useState('');
+ const [commandPlan,setCommandPlan]=useState(null);
+ const [usage,setUsage]=useState('');
+ const [planChoice,setPlanChoice]=useState(null);
+ const [holeChoice,chooseHole]=useState(null);
+ const [showHoleAppearance,setShowHoleAppearance]=useState(true);
+ const [regionFaces,setRegionFaces]=useState(null),[regionPreview,setRegionPreview]=useState(null);
+ const [preserveCurve,setPreserveCurve]=useState(false);
+ const [budgetValue,setBudgetValue]=useState(''),[simplifying,setSimplifying]=useState(false);
+ const [simplifyPlan,setSimplifyPlan]=useState(null),[simplifyError,setSimplifyError]=useState('');
+ const [showSimplified,setShowSimplified]=useState(false);
+ const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview);
+ const [selectedPart,selectPart]=useState(null);
+ const [lidAngle,setLidAngle]=useState(0);
+ const [angleBeforeChoice,setAngleBeforeChoice]=useState(null);
+ const [axisHistory,setAxisHistory]=useState([]);
+ const choosingAxis=angleBeforeChoice!==null;
+ const picker=useRef(null);
+ const batchPicker=useRef(null);
+ const [unit,setUnit]=useState('متر'),factor=units[unit];
+ const analysis=imported?.analysis;
+ const recommendations=React.useMemo(()=>analysis?modelRepairRecommendations(analysis):null,[analysis]);
+ const selectedTasks=planChoice?.analysis===analysis&&planChoice?planChoice.selected:
+   new Set(recommendations?.tasks.filter(task=>task.selected).map(task=>task.id));
+ const beforeModel=React.useMemo(()=>{
+   if(!compareBefore||!history.undo.length)return null;
+   const snapshot=meshSnapshotModel(history.undo.at(-1));
+   return createImportedModel(snapshot.name,snapshot.root,snapshot.animations,null,false);
+ },[compareBefore,history]);
+ const viewModel=beforeModel??(solidPreview&&showSolid?solidPreview.preview:
+   simplifyPlan&&showSimplified?simplifyPlan.preview:imported);
+ const currentCount=analysis?.triangleCount??0;
+ const budget=budgetValue===''?Math.max(1,Math.floor(currentCount*.6)):Number(budgetValue);
+ const selectingRegion=regionFaces!==null;
+ const regionReady=regionPreview&&!regionPreview.error;
+ const holeOptions=analysis?[...analysis.manualPatches,...analysis.quadPatches,...analysis.rigPatches]:[];
+ const manualIndex=holeChoice?.analysis===analysis?holeChoice?.index:undefined;
+ const holeCandidate=holeOptions[manualIndex];
+ const holeAssessment=holeCandidate&&analysis.quality.byVertex.get(holeCandidate.loop[0]);
+ const manualPatch=holeCandidate?.large||holeCandidate?.rigChart?holeChoice.proposal:holeCandidate;
+ const holeEdit=React.useMemo(()=>manualPatch?prepareGLBRepair(analysis,manualPatch):null,[analysis,manualPatch]);
+ React.useEffect(()=>()=>disposeGLBRepair(holeEdit),[holeEdit]);
+ const canRepair=imported?Boolean(analysis.patch)&&!analysis.duplicateCount:Boolean(patch);
+ const canClean=imported&&Boolean(analysis.removableDegenerate||analysis.windingFaces.length);
+ const activeHinge=choosingAxis?null:imported?.hinge;
+ const contacts=React.useMemo(()=>activeHinge?hingeContacts(analysis,activeHinge,lidAngle,imported.box):[],
+   [analysis,activeHinge,lidAngle,imported?.box]);
+ const candidates=React.useMemo(()=>imported?.hingeMesh&&selectedPart!==null?
+   hingeEdges(analysis,selectedPart):[],[imported?.hingeMesh,analysis,selectedPart]);
+ function selectComponent(part){
+   if(simplifyPlan||compareBefore)return;
+   if(choosingAxis)cancelAxisChoice();
+   selectPart(part);
+ }
+ function startAxisChoice(){
+   setAngleBeforeChoice(lidAngle);
+   if(imported.hinge)setHingeAngle(imported.hinge,0);
+   setLidAngle(0);
+ }
+ function cancelAxisChoice(){
+   if(imported.hinge)setHingeAngle(imported.hinge,angleBeforeChoice);
+   setLidAngle(angleBeforeChoice);
+   setAngleBeforeChoice(null);
+ }
+ function chooseAxis(edge){
+   const hinge=imported.hinge;
+   const spec=hinge?{part:hinge.part,start:hinge.start,end:hinge.end}:null;
+   setAxisHistory([...axisHistory,{spec,angle:angleBeforeChoice}]);
+   setImported(replaceHinge(imported,selectedPart,edge));
+   setAngleBeforeChoice(null);
+ }
+ function undoAxisChoice(){
+   const {spec,angle}=axisHistory.at(-1);
+   const restored=restoreHinge(imported,spec);
+   if(restored.hinge){
+     setHingeAngle(restored.hinge,angle);
+     selectPart(spec.part);
+   }
+   setImported(restored);
+   setLidAngle(angle);
+   setAxisHistory(axisHistory.slice(0,-1));
+ }
+ function resetAxisControls(){
+   setIntersectionScan(null);
+   setPlanChoice(null);
+   setRegionFaces(null);
+   setRegionPreview(null);
+   chooseHole(null);
+   selectPart(null);
+   setLidAngle(0);
+   setAngleBeforeChoice(null);
+   setAxisHistory([]);
+ }
+ async function importFile(e){
+   const files=[...e.target.files];
+   const file=files.find(file=>modelExtension.test(file.name)||/\.cube$/i.test(file.name));
+   e.target.value='';
+   if(!file)return;
+   setLoading(true);setMessage('');setExportResult(null);
+   try{
+     const isProject=/\.cube$/i.test(file.name);
+     const {model,history:restored,view}=isProject?await loadCubeProject(file):
+       {model:await loadModel(file,files),history:{undo:[],redo:[]}};
+     setImported(model);setRepairResult(null);setHistory(restored);
+     setUsage('');setCommandStatus('');setCommandPlan(null);
+     setBudgetValue('');setSimplifyError('');resetAxisControls();
+     const camera=view?.camera;
+     setCam(Array.isArray(camera)&&camera.length===3&&camera.every(Number.isFinite)&&camera[2]>0?camera:home);
+     if(typeof view?.grid==='boolean')setGrid(view.grid);
+     if(Object.hasOwn(units,view?.unit))setUnit(view.unit);
+   }
+   catch(error){setMessage(error.cubeMessage??'فایل باز نشد. مدل مثلثی یا پروژهٔ مکعب را انتخاب کنید.')}
+   finally{setLoading(false)}
+ }
+ function applyMeshRepair(repair,replaced=null,optimized=null){
+   const previous=captureMeshRepair(imported);
+   let result;
+   try{result=repair(imported)}
+   catch(error){
+     setImported(undoMeshRepair(imported,previous));
+     setMessage(error.cubeMessage??'اصلاح کامل نشد. مدل به وضعیت قبل برگشت.');
+     resetAxisControls();
+     return;
+   }
+   const {batchReport,...updated}=result;
+   const counts=({loops,duplicateCount,degenerateFaces,conflictEdges})=>
+     [loops,duplicateCount,degenerateFaces.length,conflictEdges.length];
+   const qualityCounts=({quality})=>({issues:quality.issues,thinFaces:quality.thinFaces});
+   setRepairResult({before:counts(analysis),after:counts(updated.analysis),
+     qualityBefore:qualityCounts(analysis),qualityAfter:qualityCounts(updated.analysis),replaced,optimized,batchReport});
+   if(updated.analysis!==analysis)setHistory({undo:[...history.undo,previous],redo:[]});
+   setImported(updated);
+   resetAxisControls();
+   setExportResult(null);
+   setSimplifyError('');
+ }
+ function togglePlanTask(id){
+   const selected=new Set(selectedTasks);
+   if(selected.has(id))selected.delete(id);else selected.add(id);
+   setPlanChoice({analysis,selected});
+ }
+ function previewPlanHole(task){
+   const index=holeOptions.findIndex(item=>repairLoopKey(analysis,item.loop)===task.loopKey);
+   if(index<0)return;
+   if(!selectedTasks.has(task.id))togglePlanTask(task.id);
+   if(selectingRegion)setRegionFaces(null);
+   setRegionPreview(null);
+   setShowHoleAppearance(true);
+   const candidate=holeOptions[index];
+   chooseHole({analysis,index,proposal:candidate.large?largeHolePlan(analysis,candidate.loop):null});
+ }
+ function applyRecommendedRepairs(){
+   try{
+     applyMeshRepair(model=>executeModelRepairPlan(model,recommendations.tasks,selectedTasks));
+   }catch{
+     setMessage('برنامهٔ اصلاح کامل نشد. مدل به وضعیت قبل برگشت.');
+   }
+ }
+ function toggleRegion(){
+   if(choosingAxis)cancelAxisChoice();
+   selectPart(null);
+   chooseHole(null);
+   setRegionPreview(null);
+   setRegionFaces(selectingRegion?null:[]);
+ }
+ function focusHole(){
+   const box=bounds(manualPatch.loop.map(id=>analysis.points[id]));
+   const size=box.getSize(new V()).length()||1;
+   setCam([cam[0],cam[1],1,{center:box.getCenter(new V()),scale:510/size}]);
+ }
+ function toggleRegionFace(id){
+   if(busy)return;
+   setRegionFaces(faces=>faces.includes(id)?faces.filter(face=>face!==id):[...faces,id]);
+   setRegionPreview(null);
+ }
+ function confirmRegion(){
+   applyMeshRepair(model=>repairGLB(model,regionPreview),
+     {before:regionFaces.length,after:regionPreview.patch.length/3});
+ }
+ function revertRepair(){
+   navigateHistory('undo','redo','آخرین اصلاح برگشت داده شد.');
+ }
+ function navigateHistory(from,to,status){
+   const current=captureMeshRepair(imported);
+   setImported(undoMeshRepair(imported,history[from].at(-1)));
+   setHistory({[from]:history[from].slice(0,-1),[to]:[...history[to],current]});
+   setRepairResult({status});
+   resetAxisControls();
+   setExportResult(null);
+   setSimplifyError('');
+ }
+ async function saveProject(){
+   setProjectSaving(true);setMessage('');
+   try{
+     const blob=await encodeCubeProject(imported,history,{camera:cam.slice(0,3),grid,unit});
+     downloadBlob(blob,imported.name.replace(/\.(glb|obj|fbx)$/i,'')+'.cube');
+   }catch(error){setMessage(error.cubeMessage??'ذخیرهٔ پروژه ممکن نشد.')}
+   finally{setProjectSaving(false)}
+ }
+ async function processBatch(e){
+   const files=[...e.target.files];
+   e.target.value='';
+   if(!files.some(file=>modelExtension.test(file.name)))return;
+   setBatching(true);setFileBatch([]);
+   try{await repairModelBatch(files,setFileBatch)}
+   finally{setBatching(false)}
+ }
+ async function scanIntersections(){
+   setScanning(true);
+   setIntersectionScan({progress:0});
+   try{
+     const result=await inspectMeshIntersections(analysis,progress=>setIntersectionScan({progress}));
+     setIntersectionScan({result});
+   }catch{setIntersectionScan({error:true})}
+   finally{setScanning(false)}
+ }
+ function selectIntersection(zone){
+   const ids=zone.faces.slice(0,256);
+   chooseHole(null);setRegionPreview(null);setRegionFaces(ids);selectPart(null);
+   const box=new T.Box3();
+   for(const id of zone.faces)for(const vertex of analysis.triangles[id])box.expandByPoint(analysis.points[vertex]);
+   setCam([cam[0],cam[1],1,{center:box.getCenter(new V()),scale:510/(box.getSize(new V()).length()||1)}]);
+ }
+ function previewIntersection(side){
+   const result=intersectionRegionPlan(imported,intersectionScan.zone.pair,side,intersectionScan.zone);
+   if(!result){
+     setIntersectionScan({...intersectionScan,planError:true});
+     setRegionPreview(null);
+     return;
+   }
+   setIntersectionScan({...intersectionScan,planError:false});
+   setRegionFaces(result.selection);
+   setRegionPreview(result.plan);
+ }
+ async function prepareSolidPreview(kind){
+   setScanning(true);
+   setIntersectionScan({...intersectionScan,solidError:null});
+   try{
+     const result=kind==='exterior'?await previewExteriorRepair(imported,intersectionScan.result):
+       kind==='local'?await previewLocalIntersectionRepair(imported,intersectionScan.zone):
+         await previewSolidRepair(imported,intersectionScan.zone.pair,intersectionScan.result);
+     if(result.error)setIntersectionScan({...intersectionScan,solidError:result.error});
+     else{
+       setSolidPreview(result);setShowSolid(true);setRegionFaces(null);setRegionPreview(null);chooseHole(null);
+     }
+   }catch{
+     setIntersectionScan({...intersectionScan,solidError:'ساخت پیش‌نمایش ترمیم ممکن نشد.'});
+   }finally{setScanning(false)}
+ }
+ async function previewSimplification(targetBudget=budget){
+   setSimplifying(true);
+   setSimplifyError('');
+   resetAxisControls();
+   try{
+     await MeshoptSimplifier.ready;
+     if(!MeshoptSimplifier.supported)throw new Error('WebAssembly unavailable');
+     const plan=simplifyGLBPlan(imported,targetBudget);
+     if(plan.error)setSimplifyError(plan.error);
+     else{setSimplifyPlan(plan);setShowSimplified(true)}
+   }catch{
+     setSimplifyError('پیش‌نمایش کاهش مثلث برای این مدل ساخته نشد.');
+   }finally{setSimplifying(false)}
+ }
+ function cancelSimplification(){
+   for(const geometry of simplifyPlan.changes.values())geometry.dispose();
+   setSimplifyPlan(null);
+ }
+ function commitSimplification(){
+   applyMeshRepair(model=>applySimplification(model,simplifyPlan),null,
+     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount});
+   setSimplifyPlan(null);
+ }
+ function runLocalCommand(event){
+   event.preventDefault();
+   if(busy)return;
+   setCommandStatus('');
+   const plan=planMeshCommand(command);
+   const question=plan?.find(step=>step.question)?.question;
+   setCommandPlan(plan?.length>1&&!question?plan:null);
+   if(question||!plan){
+     setCommandStatus(question??'فرمان کامل شناخته نشد. هدف و تغییر موردنظر را در جمله‌های کوتاه‌تر بنویسید.');
+     return;
+   }
+   if(plan.length===1)executeLocalCommand(plan[0]);
+ }
+ function executeLocalCommand(parsed){
+   const unavailable='این فرمان در وضعیت فعلی مدل قابل اجرا نیست.';
+   switch(parsed?.action){
+     case 'scan':
+       if(imported.hinge)setCommandStatus(unavailable);
+       else scanIntersections();
+       break;
+     case 'repair':
+       if(analysis.autoPatch||analysis.duplicateCount||canClean)applyMeshRepair(autoRepairGLB);
+       else setCommandStatus('اصلاح خودکار قابل اجرا پیدا نشد.');
+       break;
+     case 'deduplicate':
+       if(analysis.duplicateCount)applyMeshRepair(removeDuplicateTriangles);
+       else setCommandStatus('مثلث تکراری پیدا نشد.');
+       break;
+     case 'undo':
+       if(history.undo.length)revertRepair();
+       else setCommandStatus(unavailable);
+       break;
+     case 'redo':
+       if(history.redo.length)navigateHistory('redo','undo','اصلاح دوباره انجام شد.');
+       else setCommandStatus(unavailable);
+       break;
+     case 'simplify':{
+       const target=parsed.budget??Math.max(1,Math.floor(currentCount*parsed.ratio));
+       if(target>=currentCount)setCommandStatus('تعداد هدف باید از تعداد فعلی مثلث‌ها کمتر باشد.');
+       else{setBudgetValue(String(target));previewSimplification(target)}
+       break;
+     }
+     case 'usage':
+       setUsage(parsed.usage);
+       break;
+     case 'suggestUsage':
+       setCommandStatus(modelUsageSuggestion(imported));
+       break;
+     case 'exterior':
+       if(!intersectionScan?.result)setCommandStatus('ابتدا بررسی تداخل سطوح را اجرا کنید.');
+       else if(!canRebuildExterior(imported,intersectionScan.result))setCommandStatus(unavailable);
+       else prepareSolidPreview('exterior');
+       break;
+     default:
+       setCommandStatus('فرمان شناخته نشد. یکی از عبارت‌های نمونه را وارد کنید.');
+   }
+ }
+ async function exportFile(){
+   setExporting(true);
+   setExportResult(null);
+   try{
+     const validation=await downloadGLB(imported);
+     setExportResult({ok:true,text:'خروجی GLB آماده شد.',validation});
+   }catch(error){
+     setExportResult({ok:false,text:error.cubeMessage??'ساخت خروجی GLB انجام نشد.'});
+   }finally{setExporting(false)}
+ }
+ function change(i,value){
+   setEdit({i,value});const n=Number(value)/factor;
+   if(n<.001||n>100||!Number.isFinite(n))return;
+   const next=dims.map((d,j)=>i===j?n:locked?d*n/dims[i]:d);
+   if(next.every(d=>d>=.001&&d<=100))setDims(next);
+ }
+ const check=(label,on,set)=>h('label',null,h('input',{type:'checkbox',checked:on,onChange:()=>set(!on)}),label);
+ return h(React.Fragment,null,
+  h('header',{className:'topbar'},
+   h('div',{className:'brand'},h('span',{className:'brand-icon'},icon(cubeIcon,23)),
+    h('strong',null,'مکعب'),h('span',{className:'brand-description'},'ویرایشگر مش')),
+   h('div',{className:'file-actions'},
+    h('span',{className:'offline'},'آفلاین'),
+    h('input',{type:'file',id:'model-file',accept:'.glb,.obj,.fbx,.cube,.mtl,image/*',multiple:true,ref:picker,onChange:importFile,hidden:true,disabled:busy}),
+    h('input',{type:'file',id:'batch-files',accept:'.glb,.obj,.fbx,.mtl,image/*',multiple:true,ref:batchPicker,onChange:processBatch,hidden:true,disabled:busy}),
+    h('button',{type:'button',disabled:busy,onClick:()=>batchPicker.current.click()},'اصلاح گروهی مدل‌ها'),
+    imported&&h('button',{type:'button',disabled:busy,onClick:saveProject},projectSaving?'در حال ذخیره…':'ذخیرهٔ پروژه'),
+    imported&&h('button',{type:'button',disabled:busy,onClick:exportFile},
+     icon('M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5',16),exporting?'در حال ساخت خروجی…':'خروجی GLB'),
+    h('button',{className:'primary',type:'button',disabled:busy,onClick:()=>picker.current.click()},
+     icon('M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5',16),'وارد کردن GLB'),
+    h('button',{type:'button',disabled:busy,onClick:()=>picker.current.click()},'OBJ، FBX یا پروژه'))),
+  h('main',null,h('aside',{'aria-label':'ابزارهای مدل'},
+   h('section',{className:'model-card'},
+    h('div',{className:'model-title'},
+     h('span',{className:'model-icon'},icon(cubeIcon,20)),
+     h('div',null,h('h2',null,imported?'مدل واردشده':'مکعب داخلی'),
+      imported&&h('div',{className:'filename',dir:'auto'},imported.name)),
+     imported&&h('button',{type:'button',disabled:busy,className:'return-cube',
+      onClick:()=>{setImported(null);setRepairResult(null);setHistory({undo:[],redo:[]});resetAxisControls();setMessage('');setCam(home)}},
+      'بازگشت به مکعب')),
+    loading&&h('div',{role:'status'},'در حال باز کردن فایل…'),
+    (batching||fileBatch.length>0)&&h('div',{className:'batch-result','aria-live':'polite'},
+      h('strong',null,batching?'در حال اصلاح گروهی…':'نتایج اصلاح گروهی'),
+      fileBatch.map(({name,binary,error,before,after,openBefore,openAfter,elapsed},i)=>
+        h('div',{key:i},h('bdi',null,name),error?h('small',null,error):h(React.Fragment,null,
+          h('small',null,' مثلث '+format(before)+' ← '+format(after)+' · حلقه '+format(openBefore)+' ← '+
+            format(openAfter)+' · '+format(elapsed/1000)+' ثانیه'),
+          h('button',{type:'button',onClick:()=>downloadBlob(new Blob([binary],{type:'model/gltf-binary'}),
+            name.replace(modelExtension,'')+'-batch.glb')},'دریافت GLB'))))),
+    message&&h('div',{role:'alert',className:'hole-open'},message),
+    imported&&imported.validation&&h('small',{className:'glb-validation'},
+      (imported.validation.normalizedWeights?'اعتبارسنجی پس از اصلاح ورودی: ':'اعتبارسنجی ورودی GLB: ')+
+      format(imported.validation.errors)+' خطا · '+format(imported.validation.warnings)+' هشدار'),
+    imported?.validation?.normalizedWeights&&h('small',{className:'glb-validation',role:'status'},
+      'نسخهٔ ورودی '+format(imported.validation.originalErrors)+' خطای وزن‌دهی داشت. در مکعب، مجموع وزن‌های '+
+      format(imported.validation.normalizedWeights)+' رأس به یک رسانده شد.'),
+    imported?.validation?.codes.length>0&&h('details',{className:'glb-validation'},h('summary',null,'جزئیات هشدار ورودی'),
+      h('div',{dir:'ltr'},imported.validation.codes.join(' · '))),
+    imported?.animations?.length>0&&h('small',{className:'glb-validation'},
+      format(imported.animations.length)+' انیمیشن در فایل وجود دارد. هندسه در وضعیت اولیه بررسی می‌شود.'),
+    imported?.analysis.meshes.some(owner=>owner.deformed)&&h('small',{className:'glb-validation'},
+      'مدل دارای اسکلت یا تغییر شکل رأسی است. کاهش غیریکنواخت با حالت‌های نمونه‌برداری‌شدهٔ انیمیشن سنجیده می‌شود.'),
+    imported&&exportResult&&h('small',{role:exportResult.ok?'status':'alert',
+     className:exportResult.ok?'hole-closed':'hole-open'},exportResult.text),
+    imported&&exportResult?.validation&&h('small',{className:'glb-validation'},
+      'اعتبارسنجی خروجی GLB: '+format(exportResult.validation.errors)+' خطا · '+format(exportResult.validation.warnings)+' هشدار'),
+    imported&&exportResult?.validation?.codes.length>0&&h('details',{className:'glb-validation'},h('summary',null,'جزئیات هشدار خروجی'),
+      h('div',{dir:'ltr'},exportResult.validation.codes.join(' · ')))),
+   h(TimingStudy,{modelName:imported?.name??null}),
+   h('section',{className:imported?'mesh-report':'cube-repair','aria-labelledby':imported?'mesh-report-title':undefined},
+   imported&&h('h3',{id:'mesh-report-title'},'گزارش و اصلاح مش'),
+   imported&&h('details',{className:'local-commands'},
+     h('summary',null,'فرمان فارسی آفلاین'),
+     h('form',{onSubmit:runLocalCommand},
+       h('label',{htmlFor:'mesh-command'},'فرمان مدل'),
+       h('input',{id:'mesh-command',type:'text',value:command,maxLength:320,disabled:busy,
+         onChange:event=>{setCommand(event.target.value);setCommandPlan(null);setCommandStatus('')}}),
+       h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
+       h('small',null,'نمونهٔ چندمرحله‌ای «تداخل مدل رو چک کن و بعد مثلث‌ها رو نصف کن»'),
+       commandStatus&&h('div',{role:'status'},commandStatus)),
+     commandPlan&&h('ol',null,commandPlan.map((step,i)=>h('li',{key:i},
+       h('button',{type:'button',disabled:busy,onClick:()=>{setCommandStatus('');executeLocalCommand(step)}},
+         {scan:'بررسی تداخل',repair:'اصلاح خودکار',deduplicate:'حذف مثلث‌های تکراری',undo:'واگرد',
+           redo:'بازانجام',simplify:'پیش‌نمایش کاهش مثلث',usage:'نمایش راهنمای کاربرد',
+           suggestUsage:'پیشنهاد کاربرد مدل',exterior:'پیش‌نمایش بازسازی پوستهٔ بیرونی'}[step.action]))))),
+   imported&&h('details',{className:'local-commands',open:usage?true:undefined},
+     h('summary',null,'راهنمای آماده‌سازی مدل'),
+     h('label',{htmlFor:'model-purpose'},'کاربرد مدل'),
+     h('select',{id:'model-purpose',value:usage,onChange:event=>setUsage(event.target.value),disabled:busy},
+       h('option',{value:''},'انتخاب کاربرد'),
+       h('option',{value:'modeling'},'مدل‌سازی'),
+       h('option',{value:'render'},'رندر'),
+       h('option',{value:'animation'},'انیمیشن'),
+       h('option',{value:'realtime'},'اجرای بلادرنگ و بازی‌سازی')),
+     usage&&h('ul',null,modelUsageAdvice(imported,usage).map(line=>h('li',{key:line},line)))),
+   h('div',{className:'repair'},
+    h('div',null,
+     h('div',{role:'status',className:(analysis?.boundary.length??patch)?'hole-open':'hole-closed'},
+      imported?format(analysis.loops)+' حلقهٔ باز':patch?'یک سوراخ باز':'سوراخ بسته شد'),
+     imported&&analysis.boundary.length>0&&!canRepair&&
+      h('small',null,analysis.duplicateCount?
+       'ابتدا مثلث‌های تکراری را حذف کنید.':analysis.quadPatches.length?
+         'بازشوی احتمالی را در پیش‌نمایش جداگانه بررسی کنید.':'این مرز باز با تعمیر چهاررأسی سازگار نیست.')),
+    h('button',{type:'button',disabled:!canRepair||busy,onClick:()=>{
+     if(imported)applyMeshRepair(repairGLB);
+     else if(patch)setFaces([...faces,patch]);
+    }},'بستن سوراخ')),
+   imported&&h('div',{className:'duplicates'},
+    h('div',{role:'status',className:analysis.duplicateCount?'duplicates-found':'hole-closed'},
+     format(analysis.duplicateCount)+' مثلث تکراری'),
+    h('button',{type:'button',disabled:busy||!analysis.duplicateCount,
+     onClick:()=>applyMeshRepair(removeDuplicateTriangles)},'حذف مثلث‌های تکراری'),
+    analysis.overlappingCount>0&&h('small',null,format(analysis.overlappingCount)+
+     ' مثلث هم‌مکان برای بررسی باقی می‌ماند.')),
+   imported&&h('div',{className:'repair-actions'},
+    h('button',{className:'primary',type:'button',disabled:busy||(!analysis.autoPatch&&!analysis.duplicateCount&&!canClean),
+     onClick:()=>applyMeshRepair(autoRepairGLB)},'اصلاح خودکار'),
+    h('button',{type:'button',disabled:busy||!history.undo.length,onClick:revertRepair},
+     'واگرد آخرین اصلاح'),
+    h('button',{type:'button',disabled:busy||!history.redo.length,
+      onClick:()=>navigateHistory('redo','undo','اصلاح دوباره انجام شد.')},'بازانجام اصلاح'),
+    h('button',{type:'button',disabled:(!compareBefore&&busy)||!history.undo.length,
+      'aria-pressed':compareBefore,onClick:()=>setCompareBefore(!compareBefore)},compareBefore?'نمای بعد از اصلاح':'نمای قبل از اصلاح')),
+   beforeModel&&h('p',{className:'repair-result'},
+     'مثلث '+format(beforeModel.analysis.triangleCount)+' ← '+format(analysis.triangleCount)+
+     ' · حلقهٔ باز '+format(beforeModel.analysis.loops)+' ← '+format(analysis.loops)+
+     ' · ایراد هندسی '+format(beforeModel.analysis.quality.issues)+' ← '+format(analysis.quality.issues)),
+   imported&&h('div',{role:'status',className:'repair-result'},
+    repairResult?.status??(repairResult&&[
+     h('div',{key:'before'},'قبل از اصلاح: '+format(repairResult.before[0])+' حلقهٔ باز، '+
+       format(repairResult.before[1])+' مثلث تکراری'),
+     h('div',{key:'after'},'بعد از اصلاح: '+format(repairResult.after[0])+' حلقهٔ باز، '+
+       format(repairResult.after[1])+' مثلث تکراری'),
+     Boolean(repairResult.before[2]||repairResult.before[3]||repairResult.after[2]||repairResult.after[3])&&
+       h('div',{key:'cleanup'},'مثلث بدون مساحت: '+format(repairResult.before[2])+' ← '+format(repairResult.after[2])+
+         ' · لبهٔ معیوب: '+format(repairResult.before[3])+' ← '+format(repairResult.after[3])),
+     repairResult.replaced&&h('div',{key:'region'},format(repairResult.replaced.before)+
+       ' مثلث با '+format(repairResult.replaced.after)+' مثلث جایگزین شد.'),
+     repairResult.optimized&&h('div',{key:'optimized'},format(repairResult.optimized.before)+
+       ' مثلث به '+format(repairResult.optimized.after)+' مثلث کاهش یافت.'),
+     h('div',{key:'quality'},'موارد هندسی معیوب: '+format(repairResult.qualityBefore.issues)+' ← '+format(repairResult.qualityAfter.issues)+
+       ' · مثلث باریک: '+format(repairResult.qualityBefore.thinFaces)+' ← '+format(repairResult.qualityAfter.thinFaces))])),
+   imported&&h('div',{className:'quality-report'},
+     h('h3',null,'تحلیل کیفیت مدل'),
+     h('div',{className:'quality-counts'},Object.entries(analysis.quality.counts).map(([kind,count])=>
+       h('div',{key:kind,className:'quality-'+kind},h('strong',null,format(count)),h('span',null,boundaryLabels[kind])))),
+     h('dl',null,
+       h('dt',null,'لبهٔ باز'),h('dd',null,format(analysis.boundary.length)),
+       h('dt',null,'وصلهٔ ردشده در بررسی تداخل'),h('dd',null,format(analysis.collisionBlocked.size)),
+       h('dt',null,'موارد هندسی معیوب'),h('dd',null,format(analysis.quality.issues)),
+       h('dt',null,'مثلث بسیار باریک'),h('dd',null,format(analysis.quality.thinFaces)),
+       h('dt',null,'متریال با UV ناموجود'),h('dd',null,format(analysis.quality.missingUV))),
+     h('button',{type:'button',disabled:busy||Boolean(imported.hinge),onClick:scanIntersections},'بررسی تداخل سطوح'),
+     intersectionScan&&h('div',{role:'status'},intersectionScan.error?'بررسی تداخل کامل نشد.':
+       intersectionScan.result?h(React.Fragment,null,
+         h('p',null,'درون یک قطعه '+format(intersectionScan.result.internal)+' · بین قطعه‌ها '+
+           format(intersectionScan.result.betweenParts)+' · هم‌صفحه '+format(intersectionScan.result.coplanar)),
+         intersectionScan.result.zoneCount>0&&h('details',null,h('summary',null,'بازبینی '+format(intersectionScan.result.zoneCount)+' ناحیهٔ تداخل'),
+           intersectionScan.result.zones.map((zone,i)=>h('button',{key:i,type:'button',disabled:busy,
+             'aria-pressed':intersectionScan.zone===zone,
+             onClick:()=>{selectIntersection(zone);setIntersectionScan({...intersectionScan,zone,planError:false})}},
+             'ناحیه '+format(i+1)+' · '+format(zone.count)+' جفت'))),
+         intersectionScan.zone?.count===1&&redundantOverlapPlan(analysis,intersectionScan.zone.pair)&&
+           h('button',{type:'button',disabled:busy,onClick:()=>applyMeshRepair(
+             redundantOverlapPlan(analysis,intersectionScan.zone.pair))},'حذف وجه پوشیده و تکراری'),
+         intersectionScan.zone&&h('div',{className:'repair-actions'},
+           h('button',{type:'button',disabled:busy,onClick:()=>previewIntersection(0)},'پیش‌نمایش بازسازی سمت اول'),
+           h('button',{type:'button',disabled:busy,onClick:()=>previewIntersection(1)},'پیش‌نمایش بازسازی سمت دوم'),
+           localIntersectionOwner(imported,intersectionScan.zone)&&h('button',{type:'button',disabled:busy,
+             onClick:()=>prepareSolidPreview('local')},'پیش‌نمایش ترمیم موضعی'),
+           solidRepairInputs(imported,intersectionScan.zone.pair)&&h('button',{type:'button',disabled:busy,
+             onClick:()=>prepareSolidPreview()},'پیش‌نمایش ادغام پوسته‌ها')),
+         canRebuildExterior(imported,intersectionScan.result)&&h('button',{type:'button',disabled:busy,
+           onClick:()=>prepareSolidPreview('exterior')},'پیش‌نمایش بازسازی پوستهٔ بیرونی'),
+         intersectionScan.solidError&&h('small',null,intersectionScan.solidError),
+         intersectionScan.planError&&h('small',null,'برای این سمت وصله‌ای با مرز معتبر و تغییر شکل محدود پیدا نشد.')):
+       'بررسی تداخل · '+format(Math.round(intersectionScan.progress*100))+'٪'),
+     h('small',null,'تشخیص مرزها آزمایشی است. اصلاح خودکار فقط سوراخ‌های چهاررأسیِ محتمل به خرابی را می‌بندد؛ سایر موارد را جداگانه بررسی کنید.')),
+   solidPreview&&h('section',{className:'quality-report'},
+     h('h3',null,solidPreview.exterior?'پیش‌نمایش بازسازی پوستهٔ بیرونی':
+       solidPreview.local?'پیش‌نمایش ترمیم موضعی':'پیش‌نمایش ادغام پوسته‌ها'),
+     h('p',null,'جفت‌های متقاطع: '+format(intersectionScan.result.internal+intersectionScan.result.betweenParts)+' ← '+
+       format(solidPreview.scan.internal+solidPreview.scan.betweenParts)),
+     solidPreview.local&&h('p',null,format(solidPreview.changedFaces)+' وجه جابه‌جا شد · بیشترین جابه‌جایی رأس '+format(solidPreview.displacement)+' واحد مدل'),
+     solidPreview.exterior&&h('p',null,'کل پوسته دوباره مش‌بندی می‌شود. جزئیات باریک، بازشوهای کوچک و سطوح داخلی را در نمای قبل و بعد بررسی کنید. بیشترین فاصلهٔ نمونه‌های خروجی از سطح ورودی '+format(solidPreview.errorRatio*100)+'٪ قطر مدل است.'),
+     h('div',{className:'repair-actions'},
+       h('button',{type:'button',onClick:()=>setShowSolid(!showSolid)},showSolid?'نمای قبل':'نمای بعد'),
+       h('button',{type:'button',onClick:()=>{
+         if(solidPreview.exterior)solidPreview.dispose();else solidPreview.geometry.dispose();
+         setSolidPreview(null);
+       }},solidPreview.exterior?'لغو بازسازی':solidPreview.local?'لغو ترمیم':'لغو ادغام'),
+       h('button',{type:'button',onClick:()=>{applyMeshRepair(()=>solidPreview.preview);setSolidPreview(null)}},
+         solidPreview.exterior?'اعمال بازسازی پوستهٔ بیرونی':solidPreview.local?'اعمال ترمیم موضعی':'اعمال ادغام'))),
+   imported&&h('div',{className:'repair-plan','aria-labelledby':'repair-plan-title'},
+     h('h3',{id:'repair-plan-title'},'برنامهٔ پیشنهادی اصلاح'),
+     repairResult?.batchReport&&h('div',{className:'batch-result','data-repair-batch':true,role:'status'},
+       h('strong',null,format(repairResult.batchReport.completed.length)+' عملیات انجام شد · '+
+         format(repairResult.batchReport.skipped.length)+' عملیات انجام نشد'),
+       h('div',null,'حلقهٔ باز: '+format(repairResult.before[0])+' ← '+format(repairResult.after[0])+
+         ' · ایراد هندسی: '+format(repairResult.qualityBefore.issues)+' ← '+format(repairResult.qualityAfter.issues)),
+       h('div',null,'مثلث: '+format(repairResult.batchReport.trianglesBefore)+' ← '+format(repairResult.batchReport.trianglesAfter)),
+       repairResult.batchReport.completed.length>0&&h('details',null,h('summary',null,'اصلاحات انجام‌شده'),
+         h('ul',null,repairResult.batchReport.completed.map(title=>h('li',{key:title},title)))),
+       repairResult.batchReport.skipped.length>0&&h('small',null,'برای بررسی مجدد: '+repairResult.batchReport.skipped.join('، '))),
+     recommendations.tasks.length?h('div',{className:'plan-tasks'},recommendations.tasks.map(task=>
+       h('div',{key:task.id,className:'plan-task'},
+         h('label',null,h('input',{type:'checkbox',checked:selectedTasks.has(task.id),disabled:busy||Boolean(imported.hinge),
+           'aria-label':task.title,onChange:()=>togglePlanTask(task.id)}),
+           h('span',null,h('strong',null,task.title),
+             task.detail&&h('small',null,(task.review?'بررسی لازم · ':'')+task.detail))),
+         task.canPreview&&h('button',{type:'button',disabled:busy||Boolean(imported.hinge),
+           onClick:()=>previewPlanHole(task),'aria-label':'انتخاب و پیش‌نمایش '+task.title},'انتخاب و پیش‌نمایش')))):
+       h('small',null,'عملیات قابل پیشنهاد یافت نشد.'),
+     h('small',null,format(recommendations.protectedOpenings)+' بازشوی احتمالی محافظت می‌شود.'+
+       (recommendations.unsupported?' '+format(recommendations.unsupported)+' مرز برای بررسی جداگانه باقی می‌ماند.':'')),
+     h('button',{className:'primary',type:'button',disabled:busy||Boolean(imported.hinge)||!selectedTasks.size,
+       onClick:applyRecommendedRepairs},'اجرای '+format(selectedTasks.size)+' اصلاح انتخاب‌شده')),
+   imported&&!analysis.duplicateCount&&holeOptions.length>0&&
+    h('div',{className:'manual-holes'},
+     h('label',null,'بررسی سوراخ',
+      h('select',{value:manualIndex??'',disabled:busy,onChange:e=>{
+       if(cam[3])setCam(cam.slice(0,3));
+       setShowHoleAppearance(true);
+       if(e.target.value===''){chooseHole(null);return}
+       const index=Number(e.target.value),candidate=holeOptions[index];
+       chooseHole({analysis,index,proposal:candidate.rigChart?validateRigHole(imported,candidate):
+         candidate.large?largeHolePlan(analysis,candidate.loop):null});
+      }},
+       h('option',{value:''},'انتخاب سوراخ'),
+       holeOptions.map(({loop},i)=>h('option',{key:i,value:i},
+        'سوراخ '+format(i+1)+' · '+format(loop.length)+' رأس · '+boundaryLabels[analysis.quality.byVertex.get(loop[0])?.kind??'review'])))),
+     holeAssessment&&h('small',{className:'quality-'+holeAssessment.kind},holeAssessment.reason),
+     holeCandidate?.rigChart&&h('label',null,h('input',{type:'checkbox',checked:Boolean(holeChoice?.refine),disabled:busy,
+       onChange:event=>{const refine=event.target.checked;chooseHole({...holeChoice,refine,
+         proposal:validateRigHole(imported,holeCandidate,refine)})}}),'ساخت یک رأس درون وصله'),
+     holeEdit&&h('small',{role:'status'},format(manualPatch.patch.length/3)+' مثلث پیشنهادی · '+
+      (manualPatch.rigChart?'دادهٔ رأس‌های موجود · وضعیت اولیه و '+format(manualPatch.poses)+' حالت دیگر بررسی شد':
+        holeEdit.textured?.seam?'بافت اطراف با حفظ درز UV':holeEdit.textured?'بافت سطح اطراف':'وصلهٔ ساده و بدون بافت')),
+     (holeCandidate?.large||holeCandidate?.rigChart)&&!manualPatch&&h('small',{role:'alert',className:'hole-open'},
+      'برای این مرز سطح جایگزینِ بدون تداخل پیدا نشد.'),
+     h('button',{type:'button',className:manualPatch?'primary':undefined,disabled:busy||!manualPatch,
+      onClick:()=>applyMeshRepair(model=>repairGLB(model,manualPatch,holeEdit))},
+      'بستن سوراخ انتخاب‌شده')),
+   imported&&!analysis.duplicateCount&&analysis.reviewBoundaries>0&&h('small',{className:'boundary-review'},
+    format(analysis.reviewBoundaries)+' مرز باز برای بررسی دستی · خط قرمز خط‌چین'),
+   imported&&(analysis.overlappingCount>0||analysis.conflictEdges.length>0||analysis.degenerateFaces.length>0)&&
+    h('div',{className:'mesh-cleanup'},
+     h('div',{role:'status',className:'geometry-review'},format(analysis.degenerateFaces.length)+' مثلث بدون مساحت · '+
+       format(analysis.conflictEdges.length)+' لبهٔ معیوب'),
+     h('button',{type:'button',disabled:busy||!canClean,onClick:()=>applyMeshRepair(cleanMeshGeometry)},'پاک‌سازی هندسه'),
+     h('small',null,canClean?'حذف وجه بدون مساحت و اصلاح جهت وجه‌های قابل تشخیص.':
+       'هندسهٔ مبهم با نشان بنفش برای بررسی دستی باقی می‌ماند.'))),
+   imported&&h('section',{className:'region-panel','aria-labelledby':'region-title'},
+    h('h3',{id:'region-title'},'بازسازی موضعی'),
+    h('button',{type:'button',disabled:busy||Boolean(imported.hinge),onClick:toggleRegion},
+     selectingRegion?'لغو انتخاب ناحیه':'انتخاب وجه‌ها'),
+    imported.hinge&&h('small',null,'بازسازی موضعی در حالت لولای فعال در دسترس نیست.'),
+    selectingRegion&&h(React.Fragment,null,
+     h('p',null,'روی وجه‌ها کلیک کنید. برای برداشتن هر وجه دوباره روی آن کلیک کنید.'),
+     h('div',{role:'status'},format(regionFaces.length)+' وجه انتخاب شده'),
+     check('حفظ انحنا',preserveCurve,value=>{setPreserveCurve(value);setRegionPreview(null)}),
+     h('button',{type:'button',disabled:busy||regionFaces.length<2,
+      onClick:()=>setRegionPreview(regionRepairPlan(imported,regionFaces,preserveCurve))},'پیش‌نمایش جایگزین'),
+     regionPreview?.error&&h('small',{role:'alert',className:'hole-open'},regionPreview.error),
+     regionReady&&h('small',{role:'status',className:'region-preview-status'},format(regionPreview.patch.length/3)+
+      ' مثلث پیشنهادی با رنگ فیروزه‌ای'),
+     regionReady&&regionPreview.deviation!==undefined&&h('small',{className:'region-preview-status'},
+      'حد بالای تغییر فرم: '+format(Math.ceil(regionPreview.deviation*100000)/1000)+'٪ قطر ناحیه'),
+     regionReady&&h('button',{type:'button',className:'primary',disabled:busy,onClick:confirmRegion},
+      'تأیید جایگزینی'))),
+   imported&&h('section',{className:'simplify-panel','aria-labelledby':'simplify-title'},
+    h('h3',{id:'simplify-title'},'کاهش مثلث'),
+    h('label',null,'بودجهٔ مثلث',
+     h('span',{className:'number'},h('input',{type:'number',dir:'ltr',min:1,max:currentCount-1,step:1,
+      value:budgetValue===''?budget:budgetValue,disabled:busy||Boolean(imported.hinge),
+      onChange:e=>{setBudgetValue(e.target.value);setSimplifyError('')}}))),
+    !simplifyPlan&&h('button',{type:'button',disabled:busy||Boolean(imported.hinge)||
+     !Number.isInteger(budget)||budget<1||budget>=currentCount,onClick:()=>previewSimplification()},
+     simplifying?'در حال ساخت پیش‌نمایش…':'پیش‌نمایش کاهش مثلث'),
+    simplifyError&&h('small',{role:'alert',className:'hole-open'},simplifyError),
+    simplifyPlan&&h(React.Fragment,null,
+     h('div',{role:'status'},format(currentCount)+' مثلث ← '+format(simplifyPlan.preview.analysis.triangleCount)+' مثلث'),
+     simplifyPlan.poseCheck&&h('small',null,'بیشترین فاصلهٔ نمونه‌های سطح '+format(simplifyPlan.poseCheck.maximum*100)+
+       '٪ از قطر مش در '+format(simplifyPlan.poseCheck.poses)+' حالت شامل وضعیت اولیه'),
+     simplifyPlan.preview.analysis.triangleCount>simplifyPlan.budget&&h('small',null,
+      'نتیجه از بودجهٔ درخواستی بیشتر است. مرزها و محدودیت خطای شکل حفظ شدند.'),
+     h('div',{className:'repair-actions'},
+      h('button',{type:'button',className:'primary',onClick:commitSimplification},'تأیید کاهش مثلث'),
+      h('button',{type:'button',onClick:cancelSimplification},'لغو پیش‌نمایش')))),
+   imported&&h('section',null,
+    h('h3',null,format(analysis.components.length)+' قطعه'),
+    h('ul',{className:'parts'},analysis.components.map((part,i)=>
+     h('li',{key:i},h('button',{type:'button','aria-pressed':selectedPart===i,disabled:selectingRegion||Boolean(simplifyPlan),
+      onClick:()=>selectComponent(selectedPart===i?null:i)},
+      'قطعهٔ '+format(i+1),h('small',null,format(part.length)+' مثلث')))))),
+   imported?.hingeMesh&&!selectingRegion&&!simplifyPlan&&h('section',{className:'axis-picker'},
+    h('button',{type:'button',disabled:loading||!candidates.length,
+     onClick:choosingAxis?cancelAxisChoice:startAxisChoice},
+     choosingAxis?'لغو انتخاب محور':'انتخاب محور لولا'),
+    !choosingAxis&&axisHistory.length>0&&h('button',
+      {type:'button',disabled:loading,onClick:undoAxisChoice},'برگرداندن انتخاب محور'),
+    selectedPart===null&&h('small',null,'ابتدا قطعهٔ متحرک را انتخاب کنید.'),
+    choosingAxis&&h('small',null,'روی یکی از لبه‌های فیروزه‌ای کلیک کنید.')),
+   imported?.hinge&&h('section',{className:'hinge'},
+    h('label',{htmlFor:'lid-angle'},'زاویهٔ باز شدن درپوش',
+     h('output',{htmlFor:'lid-angle'},format(lidAngle)+'°')),
+    h('input',{id:'lid-angle',type:'range',min:0,max:90,step:1,value:lidAngle,dir:'ltr',disabled:choosingAxis,
+     'aria-valuetext':format(lidAngle)+' درجه',onChange:e=>{
+      const angle=e.target.valueAsNumber;
+      setHingeAngle(imported.hinge,angle);
+      setLidAngle(angle);
+     }}),
+    h('div',{className:'hinge-axis'},'خط فیروزه‌ای محور لولا را نشان می‌دهد.'),
+    !choosingAxis&&h('div',{role:'status',className:'collision-status '+(contacts.length?'hole-open':'hole-closed')},
+      (contacts.length?'برخورد در زاویهٔ ':'بدون برخورد در زاویهٔ ')+format(lidAngle)+' درجه')),
+   !imported&&h(React.Fragment,null,
+ h('section',{className:'tools'},h('h3',null,'حالت ویرایش'),
+ h('div',{className:'modes'},...['اندازه','رأس','لبه','وجه'].map((label,i)=>h('button',{key:i,'aria-pressed':mode===i,onClick:()=>{choose(i);constrain(-1)}},icon(glyphs[i],19),label))),
+ mode!==0&&h('div',{className:'modes axis'},...[mode===3?'عمود':'آزاد',...axes].map((label,i)=>h('button',{key:i,'aria-pressed':axis===i-1,style:{color:colors[i-1]},onClick:()=>constrain(i-1)},label)))),
+ h('section',null,h('h3',null,'ابعاد کلی'),
+   h('label',{className:'units'},'واحد',h('select',{value:unit,onChange:e=>{setEdit(null);setUnit(e.target.value)}},...Object.keys(units).map(name=>h('option',{key:name},name)))),
+   ...['عرض','ارتفاع','عمق'].map((name,i)=>h('label',{className:'field',key:name},h('b',{style:{color:colors[i]}},axes[i]),name,
+    h('span',{className:'number'},h('input',{type:'number',min:.001*factor,max:100*factor,step:'any','aria-label':name,value:edit?.i===i?edit.value:+(dims[i]*factor).toFixed(5),onFocus:e=>e.target.select(),onChange:e=>change(i,e.target.value),onBlur:()=>setEdit(null),onKeyDown:e=>{if(e.key==='Enter')e.target.blur()}}),h('small',{dir:'ltr'},symbol[unit])))),
+   check('حفظ تناسب در تغییر اندازه',locked,setLocked),h('button',{className:'reset',onClick:()=>{update(initial());setFaces(openCubeFaces);setCam(home);setLocked(false);setEdit(null)}},icon('M3 4V10H9 M3 10A9 9 0 1 1 4 17'),'بازنشانی مکعب'))),
+   h('section',null,h('h3',null,'نمایش'),check('شبکه زمین',grid,setGrid),!imported&&check('اندازه‌ها',measure,setMeasure))),
+   h('article',{className:'viewport','aria-labelledby':'viewport-title'},
+    h('div',{className:'viewport-bar'},
+     h('h1',{id:'viewport-title'},'نمای سه‌بعدی'),
+     simplifyPlan&&h('div',{className:'compare-mesh','aria-label':'مقایسهٔ پیش‌نمایش'},
+      h('button',{type:'button','aria-pressed':!showSimplified,onClick:()=>setShowSimplified(false)},'قبل'),
+      h('button',{type:'button','aria-pressed':showSimplified,onClick:()=>setShowSimplified(true)},'بعد')),
+     holeEdit&&!selectingRegion&&h('div',{className:'compare-mesh','aria-label':'مقایسهٔ وصله'},
+      h('button',{type:'button','aria-pressed':!showHoleAppearance,onClick:()=>setShowHoleAppearance(false)},'قبل از وصله'),
+      h('button',{type:'button','aria-pressed':showHoleAppearance,onClick:()=>setShowHoleAppearance(true)},'ظاهر وصله'),
+      h('button',{type:'button',onClick:focusHole},'نمای نزدیک')),
+     h('button',{type:'button',onClick:()=>setCam(home)},
+      icon('M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',16),'نمای اولیه')),
+    imported?h(GLBView,{key:viewModel.root.uuid,model:viewModel,cam,setCam,grid,selectedPart,
+    selectPart:selectComponent,axisEdges:choosingAxis&&!compareBefore?candidates:[],chooseAxis,contacts:compareBefore?[]:contacts,
+    manualPatch:selectingRegion||compareBefore?null:manualPatch,holeAppearance:showHoleAppearance&&!selectingRegion&&!compareBefore?holeEdit:null,
+    regionFaces:compareBefore?null:regionFaces,regionPreview:regionReady&&!compareBefore?regionPreview:null,
+    selectFace:toggleRegionFace,comparing:Boolean(simplifyPlan||compareBefore)}):
+    h(View,{key:mode,verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,setDims,locked,unit}),
+    h('footer',null,h('span',null,imported?format(viewModel.analysis.points.length)+' رأس هندسی':'۸ رأس'),
+     !imported&&h('span',null,format(faces.length)+' وجه'),
+     h('span',null,format(imported?viewModel.analysis.triangleCount:faces.length*2)+' مثلث')))));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script></html>
