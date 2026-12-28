@@ -8,6 +8,9 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
  try{
    const page=await browser.newPage({offline:true});
+   if(process.env.CUBE_TEST_DISABLE_WEBGPU){
+     await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined}));
+   }
    const errors=[];
    page.on('pageerror',error=>errors.push(error.message));
    await page.goto(pathToFileURL(resolve(process.argv[2]??'outputs/Cube.html')).href);
@@ -25,6 +28,11 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    const rebuild=commandPanel.getByRole('button',{name:'پیش‌نمایش بازسازی پوستهٔ بیرونی',exact:true});
    await page.getByRole('button',{name:'پیش‌نمایش بازسازی پوستهٔ بیرونی',exact:true}).nth(1).waitFor();
    await rebuild.click();
+   if(process.env.CUBE_TEST_DISABLE_WEBGPU){
+     await page.getByText(/مسیر نمونه‌برداری CPU/).waitFor();
+   }else if(process.env.CUBE_TEST_REQUIRE_WEBGPU){
+     await page.getByText(/مسیر نمونه‌برداری WebGPU/).waitFor();
+   }
    await button('نمای قبل').click();
    await button('نمای بعد').click();
    await button('اعمال بازسازی پوستهٔ بیرونی').click();
@@ -33,7 +41,7 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    const binary=await readFile(await (await pending).path());
    await button('واگرد آخرین اصلاح').click();
    await page.locator('footer').getByText('۱۹۲ مثلث',{exact:true}).waitFor();
-   const result=await page.evaluate(async({source,output})=>{
+   const result=await page.evaluate(async({source,output,dense})=>{
      const load=(bytes,name)=>loadGLB(new File([Uint8Array.from(atob(bytes),c=>c.charCodeAt(0))],name));
      const [a,b]=await Promise.all([load(source,'Train-Editor.glb'),load(output,'Train-offline.glb')]);
      const before=await inspectMeshIntersections(a.analysis),after=await inspectMeshIntersections(b.analysis);
@@ -47,16 +55,27 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
        Math.sqrt(field.nearest(point.clone().sub(center).applyQuaternion(inverse),size).squared)),0);
      const materialSignature=({analysis})=>[...new Set(analysis.meshes.flatMap(({mesh})=>[mesh.material].flat()
        .map(m=>JSON.stringify([m.name,m.color.toArray(),m.metalness,m.roughness]))))].sort();
+     const borders=({analysis})=>analysis.meshes.map(({mesh})=>{
+       const {geometry}=mesh,{position,uv}=geometry.attributes;
+       const vertex=id=>[position.getX(id),position.getY(id),position.getZ(id),uv.getX(id),uv.getY(id)].join(',');
+       return [...indexBoundary(geometry.index.array)].map(edge=>edge.split(',').map(Number).map(vertex).sort().join('|')).sort();
+     });
+     const reference=await load(dense,'Train-dense.glb');
+     const sameChartBorders=JSON.stringify(borders(reference))===JSON.stringify(borders(b));
      return {before:before.internal+before.betweenParts,after:after.internal+after.betweenParts,
        triangles:b.analysis.triangleCount,boundary:b.analysis.boundary.length,conflicts:b.analysis.conflictEdges.length,
        maximum:maximum/size,uv:b.analysis.meshes.every(({mesh})=>mesh.geometry.hasAttribute('uv')),
-       materials:JSON.stringify(materialSignature(a))===JSON.stringify(materialSignature(b)),validation:b.validation};
-   },{source:await readFile(input,'base64'),output:binary.toString('base64')});
+       materials:JSON.stringify(materialSignature(a))===JSON.stringify(materialSignature(b)),validation:b.validation,
+       denseTriangles:reference.analysis.triangleCount,sameChartBorders};
+   },{source:await readFile(input,'base64'),output:binary.toString('base64'),
+     dense:await readFile(resolve('work/Train-offline-exterior.glb'),'base64')});
    assert.equal(result.before,45);
    assert.equal(result.after,0);
    assert.equal(result.boundary+result.conflicts+result.validation.errors,0);
    assert.equal(result.uv,true);
    assert.equal(result.materials,true);
+   assert.ok(result.triangles<result.denseTriangles*.6);
+   assert.equal(result.sameChartBorders,true);
    assert.ok(result.maximum<.02);
    assert.deepEqual(errors,[]);
    if(process.argv[3])await writeFile(process.argv[3],binary);

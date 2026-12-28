@@ -53,5 +53,5 @@ const libraries = script('/*' + read('work/package/LICENSE') + '*/\n' + react) +
 const page = read('work/page.html')
   .replace('<!--LIBS-->', () => libraries)
   .replace('/* EDITOR_STYLES */', () => read('work/editor.css'))
-  .replace('<!--EDITOR-->', () => ['editor.js', 'glb-validation.js', 'glb.js', 'quality.js', 'repair-plan.js', 'collision.js', 'region.js', 'curved-region.js', 'large-hole.js', 'solid-repair.js', 'exterior-repair.js', 'simplify.js', 'model-files.js', 'project.js'].map(name=>read('work/'+name)).join('\n'));
+  .replace('<!--EDITOR-->', () => ['editor.js', 'glb-validation.js', 'glb.js', 'quality.js', 'repair-plan.js', 'collision.js', 'region.js', 'curved-region.js', 'large-hole.js', 'solid-repair.js', 'exterior-gpu.js', 'exterior-repair.js', 'exterior-simplify.js', 'simplify.js', 'model-files.js', 'project.js'].map(name=>read('work/'+name)).join('\n'));
 fs.writeFileSync(process.argv[2]??'outputs/Cube.html', page);

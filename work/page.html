@@ -34,6 +34,7 @@ function App(){
  const [intersectionScan,setIntersectionScan]=useState(null);
  const [scanning,setScanning]=useState(false);
  const [solidPreview,setSolidPreview]=useState(null),[showSolid,setShowSolid]=useState(true);
+ const [exteriorBackend,setExteriorBackend]=useState('auto');
  const [projectSaving,setProjectSaving]=useState(false);
  const [batching,setBatching]=useState(false),[fileBatch,setFileBatch]=useState([]);
  const [command,setCommand]=useState(''),[commandStatus,setCommandStatus]=useState('');
@@ -274,7 +275,7 @@ function App(){
    setScanning(true);
    setIntersectionScan({...intersectionScan,solidError:null});
    try{
-     const result=kind==='exterior'?await previewExteriorRepair(imported,intersectionScan.result):
+     const result=kind==='exterior'?await previewExteriorRepair(imported,intersectionScan.result,exteriorBackend):
        kind==='local'?await previewLocalIntersectionRepair(imported,intersectionScan.zone):
          await previewSolidRepair(imported,intersectionScan.zone.pair,intersectionScan.result);
      if(result.error)setIntersectionScan({...intersectionScan,solidError:result.error});
@@ -538,8 +539,12 @@ function App(){
              onClick:()=>prepareSolidPreview('local')},'پیش‌نمایش ترمیم موضعی'),
            solidRepairInputs(imported,intersectionScan.zone.pair)&&h('button',{type:'button',disabled:busy,
              onClick:()=>prepareSolidPreview()},'پیش‌نمایش ادغام پوسته‌ها')),
-         canRebuildExterior(imported,intersectionScan.result)&&h('button',{type:'button',disabled:busy,
-           onClick:()=>prepareSolidPreview('exterior')},'پیش‌نمایش بازسازی پوستهٔ بیرونی'),
+         canRebuildExterior(imported,intersectionScan.result)&&h(React.Fragment,null,
+           h('label',null,'پردازندهٔ نمونه‌برداری ',
+             h('select',{value:exteriorBackend,disabled:busy,onChange:event=>setExteriorBackend(event.target.value)},
+               h('option',{value:'auto'},'خودکار (GPU در صورت پشتیبانی)'),
+               h('option',{value:'cpu'},'CPU'))),
+           h('button',{type:'button',disabled:busy,onClick:()=>prepareSolidPreview('exterior')},'پیش‌نمایش بازسازی پوستهٔ بیرونی')),
          intersectionScan.solidError&&h('small',null,intersectionScan.solidError),
          intersectionScan.planError&&h('small',null,'برای این سمت وصله‌ای با مرز معتبر و تغییر شکل محدود پیدا نشد.')):
        'بررسی تداخل · '+format(Math.round(intersectionScan.progress*100))+'٪'),
@@ -551,6 +556,11 @@ function App(){
        format(solidPreview.scan.internal+solidPreview.scan.betweenParts)),
      solidPreview.local&&h('p',null,format(solidPreview.changedFaces)+' وجه جابه‌جا شد · بیشترین جابه‌جایی رأس '+format(solidPreview.displacement)+' واحد مدل'),
      solidPreview.exterior&&h('p',null,'کل پوسته دوباره مش‌بندی می‌شود. جزئیات باریک، بازشوهای کوچک و سطوح داخلی را در نمای قبل و بعد بررسی کنید. بیشترین فاصلهٔ نمونه‌های خروجی از سطح ورودی '+format(solidPreview.errorRatio*100)+'٪ قطر مدل است.'),
+     solidPreview.exterior&&h('small',null,'مسیر نمونه‌برداری '+(solidPreview.backend==='gpu'?'WebGPU با بازسنجی CPU':'CPU')+
+       ' · '+format(Math.round(solidPreview.timing.samplingMs))+' میلی‌ثانیه'),
+     solidPreview.reduction&&h('p',null,format(solidPreview.denseTriangles)+' مثلث اولیه به '+
+       format(solidPreview.preview.analysis.triangleCount)+' مثلث رسید · بیشترین اختلاف نمونه‌ای با پوستهٔ پرجزئیات '+
+       format(solidPreview.reduction.surfaceRatio*100)+'٪ قطر مدل'),
      h('div',{className:'repair-actions'},
        h('button',{type:'button',onClick:()=>setShowSolid(!showSolid)},showSolid?'نمای قبل':'نمای بعد'),
        h('button',{type:'button',onClick:()=>{

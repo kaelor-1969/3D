@@ -48,7 +48,8 @@ function exteriorField(analysis,distance){
    });
    return (winding>0?1:-1)*Math.sqrt(squared);
  }
- return {index,nearest,sdf,toWorld:point=>point.applyQuaternion(inverse).add(origin)};
+ return {index,nearest,sdf,toWorld:point=>point.applyQuaternion(inverse).add(origin),
+   toLocal:point=>point.sub(origin).applyQuaternion(rotation)};
 }
 
 function exteriorAppearance(analysis,output,field,cell){
@@ -60,6 +61,7 @@ function exteriorAppearance(analysis,output,field,cell){
    return {geometry,material,indices:[0,1,2].map(i=>geometry.index?.getX(start+i)??start+i)};
  });
  const vertices=Array.from({length:output.vertProperties.length/3},(_,i)=>new V().fromArray(output.vertProperties,i*3));
+ const worldVertices=[],vertexDistances=[];
  const byMaterial=new Map(),triangle=new T.Triangle(),weights=new V(),closest=new V();
  const corners=[],mid=new V();
  const deviation={vertices:0,centers:0};
@@ -76,19 +78,24 @@ function exteriorAppearance(analysis,output,field,cell){
    const names=Object.keys(attributes).filter(name=>name!=='position'&&name!=='normal').sort();
    const materialKey=donor.material.uuid+'|'+names.map(name=>name+attributes[name].itemSize).join(',');
    if(!byMaterial.has(materialKey))byMaterial.set(materialKey,{material:donor.material,positions:[],
-     channels:names.map(name=>({name,size:attributes[name].itemSize,values:[]})),indices:[],vertices:new Map()});
+     channels:names.map(name=>({name,size:attributes[name].itemSize,values:[]})),indices:[],vertices:new Map(),donors:[]});
    const group=byMaterial.get(materialKey);
    triangle.set(...hit.corners);
    for(const [i,id] of ids.entries()){
      const point=vertices[id],key=id+':'+hit.id;
      if(!group.vertices.has(key)){
-       const sample=field.nearest(point,cell*2);
-       if(!sample.hit)return null;
-       deviation.vertices=Math.max(deviation.vertices,Math.sqrt(sample.squared));
+       if(vertexDistances[id]===undefined){
+         const sample=field.nearest(point,cell*2);
+         if(!sample.hit)return null;
+         vertexDistances[id]=Math.sqrt(sample.squared);
+         worldVertices[id]=field.toWorld(point.clone()).toArray();
+         deviation.vertices=Math.max(deviation.vertices,vertexDistances[id]);
+       }
        triangle.closestPointToPoint(point,closest);
        triangle.getBarycoord(closest,weights);
        group.vertices.set(key,group.positions.length/3);
-       group.positions.push(...field.toWorld(point.clone()).toArray());
+       group.positions.push(...worldVertices[id]);
+       group.donors.push(hit.id);
        for(const {name,size,values} of group.channels)for(let component=0;component<size;component++){
          values.push(donor.indices.reduce((sum,vertex,j)=>
            sum+weights.getComponent(j)*attributes[name].getComponent(vertex,component),0));
@@ -97,38 +104,79 @@ function exteriorAppearance(analysis,output,field,cell){
      group.indices.push(group.vertices.get(key));
    }
  }
- const meshes=[...byMaterial.values()].map(({material,positions,channels,indices})=>{
+ const charts=[];
+ const meshes=[...byMaterial.values()].map(({material,positions,channels,indices,donors})=>{
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
    for(const {name,size,values} of channels)geometry.setAttribute(name,new T.Float32BufferAttribute(values,size));
    geometry.setIndex(indices);
    geometry.computeVertexNormals();
+   charts.push(donors);
    return new T.Mesh(geometry,material);
  });
- return {meshes,deviation};
+ return {meshes,charts,deviation};
+}
+
+function exteriorGrid(field,cell){
+ const extent=field.index.limits.clone().expandByScalar(cell*2);
+ const [nx,ny,nz]=extent.getSize(new V()).toArray().map(length=>Math.ceil(length/cell)+1);
+ const layer=nx*ny,origin=extent.min.toArray();
+ const coordinate=id=>[
+   origin[0]+(id%nx)*cell,
+   origin[1]+(Math.floor(id/nx)%ny)*cell,
+   origin[2]+Math.floor(id/layer)*cell
+ ];
+ return {nx,ny,nz,layer,origin,coordinate,offsets:[0,1,nx,nx+1,layer,layer+1,layer+nx,layer+nx+1]};
+}
+
+function exteriorSample(field,cell,coordinate){
+ const value=field.sdf(coordinate)+cell*.06;
+ return (value>0?1:-1)*Math.max(Math.abs(value),cell*.24);
+}
+
+async function sampleExteriorCpu(field,grid,cell){
+ const {nz,layer,coordinate}=grid,values=new Float32Array(layer*nz);
+ for(let iz=0;iz<nz;iz++){
+   const end=(iz+1)*layer;
+   for(let id=iz*layer;id<end;id++)values[id]=exteriorSample(field,cell,coordinate(id));
+   if(iz%8===0)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ return values;
+}
+
+function refineExteriorGpuSamples(field,grid,cell,values){
+ const {nx,ny,nz,layer,offsets,coordinate}=grid;
+ const checked=new Uint8Array(values.length);
+ let refined=0;
+ const refine=id=>{
+   values[id]=exteriorSample(field,cell,coordinate(id));
+   checked[id]=1;
+   refined++;
+ };
+ for(let id=0;id<values.length;id++){
+   if(!Number.isFinite(values[id]))throw new Error('Invalid GPU grid value');
+   if(values[id]===0)refine(id);
+ }
+ // Re-evaluate cells through which the surface passes before interpolating their edges.
+ // Matching the CPU precision here keeps the source-face choice stable for UV projection.
+ for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
+   const base=z*layer+y*nx+x,inside=values[base]>0;
+   if(offsets.every(offset=>(values[base+offset]>0)===inside))continue;
+   for(const offset of offsets){
+     const id=base+offset;
+     if(checked[id])continue;
+     const previous=values[id]>0;
+     refine(id);
+     if((values[id]>0)!==previous)throw new Error('GPU grid changed sign at a surface cell');
+   }
+ }
+ return refined;
 }
 
 // The same body diagonal in every grid cell gives matching faces on cell borders.
-async function sampleExteriorGrid(field,cell){
- const extent=field.index.limits.clone().expandByScalar(cell*2);
- const size=extent.getSize(new V());
- const [nx,ny,nz]=size.toArray().map(length=>Math.ceil(length/cell)+1);
- const layer=nx*ny,values=new Float32Array(layer*nz);
- const coordinate=id=>[
-   extent.min.x+(id%nx)*cell,
-   extent.min.y+(Math.floor(id/nx)%ny)*cell,
-   extent.min.z+Math.floor(id/layer)*cell
- ];
- for(let iz=0;iz<nz;iz++){
-   const end=(iz+1)*layer;
-   for(let id=iz*layer;id<end;id++){
-     const value=field.sdf(coordinate(id))+cell*.06;
-     values[id]=(value>0?1:-1)*Math.max(Math.abs(value),cell*.24);
-   }
-   if(iz%8===0)await new Promise(resolve=>setTimeout(resolve,0));
- }
+function triangulateExteriorGrid(grid,values){
+ const {nx,ny,nz,layer,coordinate,offsets}=grid;
  const tetrahedra=[[0,1,3,7],[0,1,5,7],[0,2,3,7],[0,2,6,7],[0,4,5,7],[0,4,6,7]];
- const offsets=[0,1,nx,nx+1,layer,layer+1,layer+nx,layer+nx+1];
  const crossing=new Map(),vertProperties=[],triVerts=[];
  function interpolate(a,b){
    const key=edgeKey(a,b);
@@ -171,48 +219,141 @@ async function sampleExteriorGrid(field,cell){
  return {vertProperties:new Float32Array(vertProperties),triVerts:new Uint32Array(triVerts)};
 }
 
-async function previewExteriorRepair(model,before){
+async function previewExteriorRepair(model,before,backend='auto'){
  const error={error:'بازسازی پوستهٔ بیرونی از آزمون اتصال، تداخل یا فاصلهٔ سطح عبور نکرد.'};
  if(!canRebuildExterior(model,before))return error;
  const diameter=bounds(model.analysis.points).getSize(new V()).length(),cell=diameter/100;
  const field=exteriorField(model.analysis,cell*2);
- const output=await sampleExteriorGrid(field,cell);
- if(!output.triVerts.length)return error;
- await MeshoptSimplifier.ready;
- if(MeshoptSimplifier.supported){
-   const [reduced]=MeshoptSimplifier.simplify(output.triVerts,output.vertProperties,3,
-     Math.floor(output.triVerts.length/12)*3,.0012);
-   if(reduced.length<output.triVerts.length){
-     const candidate=await checkedExterior(model,{...output,triVerts:reduced},field,cell,diameter);
-     if(candidate)return candidate;
+ const grid=exteriorGrid(field,cell);
+ if(backend!=='cpu'){
+   try{
+     const start=performance.now();
+     const values=await sampleExteriorGpu(field,grid,cell);
+     if(values){
+       const gpuMs=performance.now()-start;
+       const refinedSamples=refineExteriorGpuSamples(field,grid,cell,values);
+       const timing={samplingMs:performance.now()-start,gpuMs,refinedSamples,totalSamples:values.length};
+       const result=await finishExteriorRepair(model,field,cell,diameter,grid,values);
+       if(result)return {...result,backend:'gpu',timing:{...timing,...result.timing}};
+     }
+   }catch(failure){
+     if(backend==='gpu')return {error:failure.message};
    }
+   if(backend==='gpu')return {error:'نمونه‌برداری WebGPU در این محیط در دسترس یا قابل تأیید نیست.'};
  }
- return await checkedExterior(model,output,field,cell,diameter)??error;
+ const start=performance.now();
+ const values=await sampleExteriorCpu(field,grid,cell);
+ const timing={samplingMs:performance.now()-start,totalSamples:values.length};
+ const result=await finishExteriorRepair(model,field,cell,diameter,grid,values);
+ return result?{...result,backend:'cpu',timing:{...timing,...result.timing}}:error;
 }
 
-async function checkedExterior(model,output,field,cell,diameter){
+async function finishExteriorRepair(model,field,cell,diameter,grid,values){
+ let start=performance.now();
+ const output=triangulateExteriorGrid(grid,values);
+ const timing={triangulationMs:performance.now()-start,validationMs:0,simplificationMs:0};
+ if(!output.triVerts.length)return null;
+ start=performance.now();
  const appearance=exteriorAppearance(model.analysis,output,field,cell);
  if(!appearance)return null;
+ const dense=exteriorPreviewModel(model,appearance.meshes);
+ timing.appearanceMs=performance.now()-start;
+ const denseTriangles=dense.analysis.triangleCount;
+ await MeshoptSimplifier.ready;
+ if(MeshoptSimplifier.supported){
+   start=performance.now();
+   const plans=planExteriorSimplification(appearance,diameter);
+   timing.simplificationMs+=performance.now()-start;
+   for(let attempt=0;attempt<3&&plans.some(({sections})=>sections.some(section=>section.quality));attempt++){
+     start=performance.now();
+     const {meshes,faces,metrics}=buildExteriorSimplification(plans);
+     const preview=exteriorPreviewModel(model,meshes);
+     timing.simplificationMs+=performance.now()-start;
+     start=performance.now();
+     const audit=await inspectExteriorCandidate(preview,faces,dense.analysis);
+     const errorRatio=audit.valid?exteriorDistanceToInput(preview.analysis,field,cell*2)/diameter:Infinity;
+     const valid=Number.isFinite(errorRatio)&&await validateExteriorExport(preview);
+     timing.validationMs+=performance.now()-start;
+     if(valid){
+       disposeExterior(dense);
+       return {preview,scan:audit.scan,exterior:true,errorRatio,denseTriangles,timing,
+         reduction:{surfaceRatio:metrics.distance/diameter,uv:metrics.uv},dispose:()=>disposeExterior(preview)};
+     }
+     disposeExterior(preview);
+     if(!audit.restore.size)break;
+     for(const section of audit.restore){
+       section.simplified=section.original;
+       section.quality=null;
+     }
+   }
+ }
+ start=performance.now();
+ const audit=await inspectExteriorCandidate(dense);
+ const valid=audit.valid&&await validateExteriorExport(dense);
+ timing.validationMs+=performance.now()-start;
+ if(!valid){disposeExterior(dense);return null}
+ return {preview:dense,scan:audit.scan,exterior:true,denseTriangles,timing,
+   errorRatio:Math.max(...Object.values(appearance.deviation))/diameter,dispose:()=>disposeExterior(dense)};
+}
+
+function exteriorPreviewModel(model,meshes){
  const snapshot=meshSnapshotModel(captureMeshRepair(model));
  const old=[];
  snapshot.root.traverse(node=>{if(node.isMesh)old.push(node)});
  for(const mesh of old)mesh.removeFromParent();
  const inverse=snapshot.root.matrixWorld.clone().invert();
- for(const [i,mesh] of appearance.meshes.entries()){
+ for(const [i,mesh] of meshes.entries()){
    mesh.name='CubeExterior_'+(i+1);
    mesh.applyMatrix4(inverse);
    snapshot.root.add(mesh);
  }
- const preview={...createImportedModel(model.name,snapshot.root,[],model.validation,false),copyright:model.copyright};
+ return {...createImportedModel(model.name,snapshot.root,[],model.validation,false),copyright:model.copyright};
+}
+
+function disposeExterior(preview){
+ for(const {mesh} of preview.analysis.meshes)mesh.geometry.dispose();
+}
+
+async function inspectExteriorCandidate(preview,chartByFace,baseline){
  const {analysis}=preview;
- const scan=await inspectMeshIntersections(analysis);
- const dispose=()=>appearance.meshes.forEach(mesh=>mesh.geometry.dispose());
- if(analysis.boundary.length||analysis.conflictEdges.length||analysis.degenerateFaces.length||
-   analysis.duplicateCount||scan.internal||scan.betweenParts){
-   dispose();
-   return null;
+ const restore=new Set(),mark=id=>{
+   const section=chartByFace?.[id];
+   if(section?.quality)restore.add(section);
+ };
+ const {boundary,conflictEdges,degenerateFaces,duplicateCount,overlappingCount}=analysis;
+ const invalidTopology=boundary.length||conflictEdges.length||degenerateFaces.length||duplicateCount||overlappingCount;
+ if(invalidTopology){
+   if(chartByFace){
+     const edges=new Set([...boundary,...conflictEdges].map(({a,b})=>edgeKey(a,b)));
+     const faces=new Set([...degenerateFaces,...analysis.duplicateFaces,...analysis.overlappingFaces.values()]);
+     analysis.triangles.forEach((face,id)=>{
+       if(faces.has(face)||face.some((vertex,i)=>edges.has(edgeKey(vertex,face[(i+1)%3]))))mark(id);
+     });
+   }
+   return {valid:false,restore};
  }
- try{await encodeGLB(preview)}
- catch{dispose();return null}
- return {preview,scan,exterior:true,errorRatio:Math.max(...Object.values(appearance.deviation))/diameter,dispose};
+ const scan=await inspectMeshIntersections(analysis,undefined,Infinity,(a,b)=>{mark(a);mark(b)});
+ const euler=model=>model.componentEuler.slice().sort((a,b)=>a-b).join(',');
+ const valid=!scan.internal&&!scan.betweenParts&&(!baseline||euler(analysis)===euler(baseline));
+ return {valid,scan,restore};
+}
+
+function exteriorDistanceToInput({points,triangles},field,radius){
+ const local=points.map(point=>field.toLocal(point.clone()));
+ const mid=new V();
+ let maximum=0;
+ const check=point=>{
+   const {squared,hit}=field.nearest(point,radius);
+   maximum=Math.max(maximum,hit?squared:Infinity);
+   return Number.isFinite(maximum);
+ };
+ if(!local.every(check))return Infinity;
+ for(const [a,b,c] of triangles)
+   if(!check(mid.copy(local[a]).add(local[b]).add(local[c]).divideScalar(3)))return Infinity;
+ return Math.sqrt(maximum);
+}
+
+async function validateExteriorExport(preview){
+ try{await encodeGLB(preview);return true}
+ catch{return false}
 }
