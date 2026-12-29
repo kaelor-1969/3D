@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
 const {resolve} = require('node:path');
-const {chromium} = require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium} = require('./browser-test.cjs');
 
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
@@ -15,6 +15,7 @@ const {chromium} = require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-ru
     await page.goto(pathToFileURL(resolve('outputs/Cube.html')).href);
     assert.equal(await page.evaluate(()=>navigator.onLine),false);
     const close=page.getByRole('button',{name:'بستن سوراخ',exact:true});
+    const confirmRepair=page.getByRole('button',{name:'تأیید ترمیم',exact:true});
     const boundary=page.locator('[data-boundary]');
     const footer=page.locator('footer');
     assert.equal(await boundary.count(),4);
@@ -75,6 +76,7 @@ const {chromium} = require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-ru
     assert.equal(duplicatedCube.attributes.position.length/3,28);
     await page.screenshot({path:'work/glb-duplicate.png'});
     await removeDuplicates.click();
+    await confirmRepair.click();
     assert.equal(await duplicateStatus.innerText(),'۰ مثلث تکراری');
     assert.equal(await removeDuplicates.isDisabled(),true);
     assert.equal(await duplicateMarkers.count(),0);
@@ -137,6 +139,7 @@ const {chromium} = require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-ru
     assert.equal(before.attributes.position.length/3,20);
     await page.screenshot({path:'work/glb-open.png'});
     await close.click();
+    await confirmRepair.click();
     const after=await page.evaluate(()=>window.snapshot);
     for(const [name,values] of Object.entries(before.attributes)){
       assert.deepEqual(after.attributes[name].slice(0,values.length),values);
@@ -191,7 +194,9 @@ const {chromium} = require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-ru
     // The box rims have perpendicular neighbors and need explicit confirmation.
     assert.equal(await autoRepair.isDisabled(),true);
     await close.click();
+    await confirmRepair.click();
     await close.click();
+    await confirmRepair.click();
     assert.equal(await glbStatus(),'۱ حلقهٔ باز');
     assert.equal(await page.locator('[data-boundary]').count(),3);
     assert.equal(await page.locator('[data-boundary][stroke-dasharray]').count(),3);

@@ -135,6 +135,12 @@ input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;margin:0;cu
 .quality-report dl{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:12px}
 .quality-report dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums}
 .quality-report small{font-size:11px;color:var(--muted)}
+.repair-guide [role=status]>button.primary{width:100%}
+.repair-guide a{color:var(--gold);font-size:12px}
+.repair-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:0}
+.repair-stages li{text-align:center;color:var(--muted);padding:4px;border-bottom:2px solid var(--line);font-size:12px}
+.repair-stages li[aria-current=step]{color:var(--gold);border-color:var(--gold);font-weight:700}
+.repair-diagnostics[open] summary{margin-bottom:8px}
 .repair-plan{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
 .repair-plan h3{margin:0}.repair-plan small{font-size:11px;color:var(--muted)}
 .plan-tasks{display:grid;gap:6px;max-height:230px;overflow:auto;scrollbar-width:thin;padding-inline-end:4px}
@@ -166,6 +172,8 @@ input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;margin:0;cu
 .parts{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:173px;overflow:auto;scrollbar-width:thin}
 .parts button{width:100%;justify-content:space-between;padding:4px 9px;text-align:right;min-height:32px}
 .parts small,.axis-picker small{color:var(--muted)}
+.part-search{display:grid;gap:6px}
+.part-search input{width:8em}
 .axis-picker button{width:100%}
 .axis-picker button+button{margin-top:6px}
 .axis-picker small{display:block;margin-top:6px}

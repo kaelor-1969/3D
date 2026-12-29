@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {readFile}=require('node:fs/promises');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
@@ -27,6 +27,11 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    await page.getByText('ظاهر متریال، بافت و سایهٔ وصله را در پیش‌نمایش بررسی کنید.',{exact:true}).waitFor();
    await page.getByLabel('فرمان مدل').fill('حذف مثلث‌های تکراری');
    await button('اجرای فرمان').click();
+   await button('لغو ترمیم').click();
+   assert.match(await duplicate.innerText(),/۲/);
+   assert.equal(await button('واگرد آخرین اصلاح').isDisabled(),true);
+   await button('اجرای فرمان').click();
+   await button('تأیید ترمیم').click();
    assert.match(await duplicate.innerText(),/۰/);
    await button('نمای قبل از اصلاح').click();
    assert.match(await page.locator('.viewport footer').innerText(),/۱۴ مثلث/);

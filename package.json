@@ -1,0 +1,11 @@
+{
+  "name": "cube-offline-editor",
+  "private": true,
+  "scripts": {
+    "build": "node work/assemble.cjs",
+    "test": "node work/verify-reliability.cjs && node work/verify-project.cjs && node work/verify-glb.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

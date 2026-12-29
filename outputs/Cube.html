@@ -140,6 +140,12 @@ input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;margin:0;cu
 .quality-report dl{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:12px}
 .quality-report dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums}
 .quality-report small{font-size:11px;color:var(--muted)}
+.repair-guide [role=status]>button.primary{width:100%}
+.repair-guide a{color:var(--gold);font-size:12px}
+.repair-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:0}
+.repair-stages li{text-align:center;color:var(--muted);padding:4px;border-bottom:2px solid var(--line);font-size:12px}
+.repair-stages li[aria-current=step]{color:var(--gold);border-color:var(--gold);font-weight:700}
+.repair-diagnostics[open] summary{margin-bottom:8px}
 .repair-plan{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
 .repair-plan h3{margin:0}.repair-plan small{font-size:11px;color:var(--muted)}
 .plan-tasks{display:grid;gap:6px;max-height:230px;overflow:auto;scrollbar-width:thin;padding-inline-end:4px}
@@ -171,6 +177,8 @@ input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;margin:0;cu
 .parts{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:173px;overflow:auto;scrollbar-width:thin}
 .parts button{width:100%;justify-content:space-between;padding:4px 9px;text-align:right;min-height:32px}
 .parts small,.axis-picker small{color:var(--muted)}
+.part-search{display:grid;gap:6px}
+.part-search input{width:8em}
 .axis-picker button{width:100%}
 .axis-picker button+button{margin-top:6px}
 .axis-picker small{display:block;margin-top:6px}
@@ -531,7 +539,7 @@ c,!1,d,e);a[Ja]=b.current;sc(8===a.nodeType?a.parentNode:a);return new Xf(b)};Q.
 var d=null!=c&&c.hydratedSources||null,e=!1,f="",g=aj;null!==c&&void 0!==c&&(!0===c.unstable_strictMode&&(e=!0),void 0!==c.identifierPrefix&&(f=c.identifierPrefix),void 0!==c.onRecoverableError&&(g=c.onRecoverableError));b=Wi(b,null,a,1,null!=c?c:null,e,!1,f,g);a[Ja]=b.current;sc(a);if(d)for(a=0;a<d.length;a++)c=d[a],e=c._getVersion,e=e(c._source),null==b.mutableSourceEagerHydrationData?b.mutableSourceEagerHydrationData=[c,e]:b.mutableSourceEagerHydrationData.push(c,e);return new Ud(b)};Q.render=
 function(a,b,c){if(!Vd(b))throw Error(m(200));return Wd(null,a,b,!1,c)};Q.unmountComponentAtNode=function(a){if(!Vd(a))throw Error(m(40));return a._reactRootContainer?(yb(function(){Wd(null,null,a,!1,function(){a._reactRootContainer=null;a[Ja]=null})}),!0):!1};Q.unstable_batchedUpdates=Tf;Q.unstable_renderSubtreeIntoContainer=function(a,b,c,d){if(!Vd(c))throw Error(m(200));if(null==a||void 0===a._reactInternals)throw Error(m(38));return Wd(a,b,c,!1,d)};Q.version="18.3.1-next-f1338f8080-20240426"});
 })();
-</script><script>/*The MIT License
+</script><script id="cube-engine">/*The MIT License
 
 Copyright © 2010-2025 three.js authors
 
@@ -109788,6 +109796,8 @@ const cubeIcon='M12 2 22 7.5V17L12 22 2 17V7.5Z M2 7.5 12 13 22 7.5 M12 13V22';
 const home=[.68,.46,1];
 const symbol={'متر':'m','سانتی‌متر':'cm','میلی‌متر':'mm','اینچ':'in','فوت':'ft'};
 const units={'متر':1,'سانتی‌متر':100,'میلی‌متر':1000,'اینچ':1/.0254,'فوت':1/.3048};
+</script>
+<script id="cube-logic">
 const T=THREE,V=T.Vector3;
 const glyphs=['M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15','M9 9H15V15H9Z M3 12H9 M15 12H21 M12 3V9 M12 15V21','M5 19L19 5 M2 17H7V22H2Z M17 2H22V7H17Z','M3 6L16 3 21 17 8 21Z M5 10L15 5 M6 14L17 8 M8 18L19 12'];
 const initial=()=>Array.from({length:8},(_,i)=>new V(...axes.map((_,j)=>(i>>j&1)-.5)));
@@ -109925,7 +109935,7 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
      const k=Math.max(.001/Math.min(...old),Math.min(100/Math.max(...old),1+(a*a+b*b>1e-10?(dx*a+dy*b)/(d.scale*(a*a+b*b)):-dy/160)));
      next=resized(d.start,old.map((n,i)=>locked?n*k:Math.max(.001,Math.min(100,n+2*Math.sign(handle.getComponent(i))*delta.getComponent(i)))));
    }else next=d.start.map((p,i)=>d.ids.includes(i)?p.clone().add(delta):p);
-   if(size(next).every(n=>n>=.000999999&&n<=100.000001))update(next);
+   if(size(next).every(n=>n>=.000999999&&n<=100.000001))update(next,d.start);
  }
  const line=([x1,y1],[x2,y2],stroke,strokeWidth=1,props={})=>h('line',{x1,y1,x2,y2,stroke,strokeWidth,...props});
  const gridLines=[],step=2**Math.round(Math.log2(52/scale));
@@ -109964,7 +109974,7 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
    svg({tabIndex:0,'aria-label':'نمای سه‌بعدی مکعب',style:{cursor:hover.length||active?'move':'grab'},
     onPointerDown:start,onPointerMove:move,onPointerLeave:()=>over([]),onPointerUp:stop,onPointerCancel:stop,onLostPointerCapture:stop,
     onWheel:e=>!drag.current&&setCam([angle,tilt,Math.min(2.5,Math.max(.4,zoom*Math.exp(-e.deltaY*.001))),frame]),
-    onKeyDown:e=>{if(e.key.startsWith('Arrow')&&!drag.current){e.preventDefault();setCam([angle+((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*.12,Math.max(-1.48,Math.min(1.48,tilt+((e.key==='ArrowDown')-(e.key==='ArrowUp'))*.08)),zoom])}}},
+    onKeyDown:e=>{if(e.key.startsWith('Arrow')&&!drag.current){e.preventDefault();setCam([angle+((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*.12,Math.max(-1.48,Math.min(1.48,tilt+((e.key==='ArrowDown')-(e.key==='ArrowUp'))*.08)),zoom,frame])}}},
     ...(fallback?triangles.map(({ids,fill})=>h('polygon',{points:ids.map(i=>pts[i]).join(' '),fill,stroke:fill})):[]),
     mode===3&&highlight.length===4&&h('polygon',{points:highlight.map(i=>pts[i]).join(' '),fill:'#ffae145c'}),
     ...targets.map(({a,b,count})=>{
@@ -110004,11 +110014,52 @@ async function validateGLB(data,name){
  if(numErrors){
    const codes=[...new Set(messages.filter(message=>message.severity===0).map(message=>message.code))];
    const error=fileError('اعتبارسنجی GLB: '+format(numErrors)+' خطا · '+codes.slice(0,3).join('، '));
-   error.validation={numErrors,codes};
+   error.validation={numErrors,codes,issues:messages.filter(message=>message.severity===0)};
    throw error;
  }
  return {errors:numErrors,warnings:numWarnings,
    codes:[...new Set(messages.filter(message=>message.severity===1).map(message=>message.code))]};
+}
+
+function repairImportedNormals(root){
+ let corrected=0;
+ const n=new V();
+ root.traverse(mesh=>{
+   const geometry=mesh.isMesh&&mesh.geometry,normal=geometry?.attributes?.normal;
+   if(!normal)return;
+   let replacement;
+   for(let i=0;i<normal.count;i++){
+     n.fromBufferAttribute(normal,i);
+     const length=n.length();
+     if(!Number.isFinite(length)||Math.abs(length-1)<1e-5)continue;
+     if(length>1e-12)n.divideScalar(length);
+     else{
+       if(!replacement){const source=geometry.clone();source.computeVertexNormals();replacement=source.attributes.normal;source.dispose();}
+       n.fromBufferAttribute(replacement,i);
+       if(!n.lengthSq())n.set(0,0,1);
+     }
+     normal.setXYZ(i,n.x,n.y,n.z);corrected++;
+   }
+ });
+ return corrected;
+}
+
+function repairableNormalValidation(report,json){
+ if(!report?.codes.includes('ACCESSOR_VECTOR3_NON_UNIT'))return false;
+ const normal=new Set(),other=new Set();
+ for(const mesh of json.meshes??[])for(const primitive of mesh.primitives){
+   for(const [name,id] of Object.entries(primitive.attributes)) (name==='NORMAL'?normal:other).add(id);
+   for(const target of primitive.targets??[])for(const id of Object.values(target))other.add(id);
+   other.add(primitive.indices);
+ }
+ for(const {samplers} of json.animations??[])for(const {input,output} of samplers)other.add(input).add(output);
+ for(const skin of json.skins??[])other.add(skin.inverseBindMatrices);
+ return report.issues.every(({code,pointer})=>{
+   if(code==='ACCESSOR_VECTOR3_NON_UNIT'&&/^\/meshes\/\d+\/primitives\/\d+\/attributes\/NORMAL$/.test(pointer))return true;
+   const id=Number(pointer?.match(/^\/accessors\/(\d+)(?:\/|$)/)?.[1]);
+   return ['ACCESSOR_MIN_MISMATCH','ACCESSOR_MAX_MISMATCH','ACCESSOR_ELEMENT_OUT_OF_MIN_BOUND',
+     'ACCESSOR_ELEMENT_OUT_OF_MAX_BOUND'].includes(code)&&normal.has(id)&&!other.has(id);
+ });
 }
 
 function normalizeGLBSkinWeights(data,{json,binaryStart}){
@@ -110206,7 +110257,7 @@ function hasDeformation(mesh){
 
 function analyzeGLB(root) {
  root.updateMatrixWorld(true);
- const points=[], positions=new Map(), edges=new Map(), meshes=[], triangles=[], parents=[];
+ const points=[], positions=new Map(), edges=new Map(), meshes=[], triangles=[], parents=[], reflections=[];
  const duplicateFaces=new Set(), overlappingFaces=new Map(), degenerateFaces=[];
  const occupied=new Set();
  let duplicateCount=0, overlappingCount=0;
@@ -110241,20 +110292,21 @@ function analyzeGLB(root) {
    }
    const duplicateOffsets=new Set(), degenerateOffsets=new Set(), coincident=new Map();
    const attributes=[...Object.values(geometry.attributes),...Object.values(geometry.morphAttributes).flat()];
-   const deformed=hasDeformation(mesh);
+   const deformed=hasDeformation(mesh),mirrored=mesh.matrixWorld.determinant()<0;
    const materialSlots=new Int32Array(count/3);
    if(Array.isArray(mesh.material)){
      materialSlots.fill(-1);
      geometry.groups.forEach(({start,count,materialIndex})=>
        materialSlots.fill(materialIndex,start/3,(start+count)/3));
    }
-   meshes.push({mesh,localIndices,firstTriangle:triangles.length,duplicateOffsets,degenerateOffsets,deformed});
+   meshes.push({mesh,localIndices,firstTriangle:triangles.length,duplicateOffsets,degenerateOffsets,deformed,mirrored});
    for(let i=0;i<count;i+=3){
      const triangle=triangles.length;
      const corners=[i,i+1,i+2].map(j=>index?index.getX(j):j);
      const face=corners.map(j=>welded[j]);
      const [a,b,c]=face;
      triangles.push(face);
+     reflections.push(mirrored);
      parents.push(triangle);
      if(a===b||b===c||c===a||
         points[b].clone().sub(points[a]).cross(points[c].clone().sub(points[a])).lengthSq()===0){
@@ -110289,7 +110341,7 @@ function analyzeGLB(root) {
          overlappingFaces.set(key,face);
        }else occupied.add(key);
      }
-     for(const [from,to] of [[a,b],[b,c],[c,a]]){
+     for(const [from,to] of mirrored?[[b,a],[c,b],[a,c]]:[[a,b],[b,c],[c,a]]){
        const key=edgeKey(from,to);
        const edge=edges.get(key);
        if(!edge)edges.set(key,{a:from,b:to,count:1,forward:1,reverse:0,triangle});
@@ -110411,7 +110463,7 @@ function analyzeGLB(root) {
    const count=mesh.geometry.index?.count??mesh.geometry.getAttribute('position').count;
    return total+(degenerateOffsets.size*3<count?degenerateOffsets.size:0);
  },0);
- analysis.windingFaces=consistentWindingFaces(analysis).filter(id=>!meshOwnerOfTriangle(meshes,id).deformed);
+ analysis.windingFaces=consistentWindingFaces(analysis,reflections).filter(id=>!meshOwnerOfTriangle(meshes,id).deformed);
  analysis.quality=assessMeshQuality(analysis,boundaryLoops);
  const eligible=quadPatches.find(candidate=>analysis.quality.byVertex.get(candidate.loop[0])?.kind!=='opening');
  analysis.patch=eligible?.patch??null;
@@ -110447,7 +110499,7 @@ function capAttachment(patch,points,meshes){
  return null;
 }
 
-function consistentWindingFaces({triangles,triangleComponents,conflictEdges,duplicateCount,overlappingCount,degenerateFaces}){
+function consistentWindingFaces({triangles,triangleComponents,conflictEdges,duplicateCount,overlappingCount,degenerateFaces},reflections=[]){
  if(!conflictEdges.length||duplicateCount||overlappingCount||degenerateFaces.length)return [];
  const targets=new Set(conflictEdges.map(edge=>triangleComponents[edge.triangle]));
  const components=new Map([...targets].map(id=>[id,{edges:new Map(),faces:[]} ]));
@@ -110458,7 +110510,7 @@ function consistentWindingFaces({triangles,triangleComponents,conflictEdges,dupl
    for(let i=0;i<3;i++){
      const a=face[i],b=face[(i+1)%3],key=edgeKey(a,b);
      if(!component.edges.has(key))component.edges.set(key,[]);
-     component.edges.get(key).push({face:id,forward:a<b});
+     component.edges.get(key).push({face:id,forward:(a<b)!==Boolean(reflections[id])});
    }
  }
  const repairs=[];
@@ -110504,6 +110556,18 @@ function geometryWithoutTriangles(previous,removed,flipped=new Set()){
    const start=offsets[group.start/3],end=offsets[(group.start+group.count)/3];
    if(end>start)geometry.addGroup(start,end-start,group.materialIndex);
  }
+ if(flipped.size){
+   const touched=new Set();
+   for(const offset of flipped)for(let i=0;i<3;i++)touched.add(oldIndex?oldIndex.getX(offset+i):offset+i);
+   geometry.computeVertexNormals();
+   const normal=geometry.attributes.normal,original=previous.attributes.normal;
+   if(original)for(let i=0;i<normal.count;i++)if(!touched.has(i))
+     normal.setXYZ(i,original.getX(i),original.getY(i),original.getZ(i));
+   if(previous.hasAttribute('tangent')){
+     geometry.deleteAttribute('tangent');
+     if(geometry.hasAttribute('uv'))geometry.computeTangents();
+   }
+ }
  return geometry;
 }
 
@@ -110529,13 +110593,13 @@ function rewriteMeshFaces(model,changes){
  return {...model,analysis:updated,hingeMesh,hinge};
 }
 
-function cleanMeshGeometry(model){
+function cleanMeshGeometry(model,orient=true){
  if(model.analysis.removableDegenerate)model=rewriteMeshFaces(model,({mesh,degenerateOffsets})=>{
    const count=mesh.geometry.index?.count??mesh.geometry.getAttribute('position').count;
    return {removed:degenerateOffsets.size*3<count?degenerateOffsets:new Set()};
  });
  const {analysis}=model;
- if(!analysis.windingFaces.length)return model;
+ if(!orient||!analysis.windingFaces.length)return model;
  const edits=new Map(analysis.meshes.map(owner=>[owner,new Set()]));
  for(const id of analysis.windingFaces){
    const owner=meshOwnerOfTriangle(analysis.meshes,id);
@@ -110566,16 +110630,21 @@ function capChart(points,indices){
  return {normal,uv};
 }
 
-function appendCapVertices(geometry,sourceIds,triangles,chart){
+function appendCapVertices(geometry,parts){
  const position=geometry.getAttribute('position'), firstNew=position.count;
- const local=sourceIds.map(i=>new V().fromBufferAttribute(position,i));
- const {normal,uv}=chart?{uv:chart}:capChart(local,triangles);
- const curvedNormals=chart&&surfaceNormals(local,triangles);
+ const vertices=[],indices=[];
+ for(const {sourceIds,triangles,chart} of parts){
+   const local=sourceIds.map(i=>new V().fromBufferAttribute(position,i));
+   const {normal,uv}=chart?{uv:chart}:capChart(local,triangles);
+   const curvedNormals=chart&&surfaceNormals(local,triangles);
+   for(const i of triangles)indices.push(firstNew+vertices.length+i);
+   sourceIds.forEach((id,i)=>vertices.push({id,uv:uv[i],direction:curvedNormals?.[i]??normal}));
+ }
  for(const [name,attribute] of Object.entries(geometry.attributes)){
    const {count,itemSize,normalized}=attribute;
    const interleaved=attribute.isInterleavedBufferAttribute;
    const source=interleaved?attribute.data.array:attribute.array;
-   const data=new source.constructor((count+sourceIds.length)*itemSize);
+   const data=new source.constructor((count+vertices.length)*itemSize);
    const stride=interleaved?attribute.data.stride:itemSize;
    const offset=interleaved?attribute.offset:0;
    function copy(target,vertex){
@@ -110586,18 +110655,15 @@ function appendCapVertices(geometry,sourceIds,triangles,chart){
      for(let i=0;i<count;i++)copy(i,i);
    }else data.set(source);
    const expanded=new T.BufferAttribute(data,itemSize,normalized);
-   sourceIds.forEach((id,i)=>{
+   vertices.forEach(({id,uv,direction},i)=>{
      const target=count+i;
      copy(target,id);
-     if(/^uv\d*$/.test(name))expanded.setXY(target,...uv[i]);
-     if(name==='normal'){
-       const direction=curvedNormals?curvedNormals[i]:normal;
-       expanded.setXYZ(target,direction.x,direction.y,direction.z);
-     }
+     if(/^uv\d*$/.test(name))expanded.setXY(target,...uv);
+     if(name==='normal')expanded.setXYZ(target,direction.x,direction.y,direction.z);
    });
    geometry.setAttribute(name,expanded);
  }
- return triangles.map(i=>firstNew+i);
+ return indices;
 }
 
 function surfaceNormals(points,indices){
@@ -110736,7 +110802,7 @@ function holeUVContinues(uv,rim,patch,neighbors){
 
 function prepareGLBRepair(analysis,repair){
  const {patch,attachment,removed}=repair;
- const textured=repair.rigChart??(removed?repair.regionChart:texturedHolePatch(analysis,patch));
+ const textured=repair.untextured?null:repair.rigChart??(removed?repair.regionChart:texturedHolePatch(analysis,patch));
  const {owner}=textured?.owner?textured:attachment;
  if(owner){
    const {mesh,localIndices}=owner;
@@ -110751,7 +110817,8 @@ function prepareGLBRepair(analysis,repair){
      throw new Error('Could not reproduce the validated rig patch');
    }
    if(textured){
-     const {group,indices:cap}=textured;
+     const {group}=textured;
+     const cap=owner.mirrored&&!removed?reverseTriangleIndices(textured.indices):textured.indices;
      const destination=removed&&group?geometry.groups.find(item=>item.materialIndex===group.materialIndex&&
        item.start===group.start-[...removed].filter(offset=>offset<group.start).length*3):group;
      const start=group?.start??0;
@@ -110763,13 +110830,15 @@ function prepareGLBRepair(analysis,repair){
      }
      if(group&&!destination)geometry.addGroup(end,cap.length,group.materialIndex);
    }else{
-     const source=patch.map(id=>localIndices.get(id));
-     const corners=[...new Set(source)];
      // Separate cap corners preserve the original UVs when the patch needs its own chart.
-     const cap=removed||geometry.hasAttribute('uv')?
-       appendCapVertices(geometry,corners,source.map(id=>corners.indexOf(id)),
-         repair.uv&&[...new Set(patch)].map(id=>repair.uv.get(id))):source;
-     indices.push(...cap);
+     const parts=(repair.parts??[patch]).map(part=>{
+       const source=part.map(id=>localIndices.get(id)),corners=[...new Set(source)];
+       const order=owner.mirrored&&!removed?reverseTriangleIndices(source):source;
+       return {sourceIds:corners,triangles:order.map(id=>corners.indexOf(id)),order,
+         chart:repair.uv&&[...new Set(part)].map(id=>repair.uv.get(id))};
+     });
+     const cap=removed||geometry.hasAttribute('uv')?appendCapVertices(geometry,parts):parts.flatMap(part=>part.order);
+     for(const id of cap)indices.push(id);
      const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
      if(!Array.isArray(mesh.material)){
        geometry.clearGroups();
@@ -110786,10 +110855,14 @@ function prepareGLBRepair(analysis,repair){
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(local.flatMap(point=>point.toArray()),3));
  geometry.setAttribute('uv',new T.Float32BufferAttribute(capChart(local,indices).uv.flat(),2));
- geometry.setIndex(indices);
+ geometry.setIndex(parent.matrixWorld.determinant()<0?reverseTriangleIndices(indices):indices);
  geometry.computeVertexNormals();
  const material=capMaterial(parent.material);
  return {parent,mesh:new T.Mesh(geometry,material),geometry,material,ownedMaterial:material};
+}
+
+function reverseTriangleIndices(indices){
+ return Array.from(indices,(_,i)=>indices[i%3===0?i:i%3===1?i+1:i-1]);
 }
 
 function drawGLBRepair({mesh,parent,geometry,material},draw){
@@ -110831,8 +110904,77 @@ function repairGLB(model,repair=model.analysis,prepared=prepareGLBRepair(model.a
 function autoRepairGLB(model){
  if(model.analysis.duplicateCount)model=removeDuplicateTriangles(model);
  model=cleanMeshGeometry(model);
- while(model.analysis.autoPatch)model=repairGLB(model,model.analysis.autoPatch);
+ while(model.analysis.autoPatch){
+   const {analysis}=model;
+   const candidates=analysis.quadPatches.filter(candidate=>analysis.quality.byVertex.get(candidate.loop[0])?.kind==='defect');
+   const result=repairIndependentHoles(model,candidates);
+   model=result.applied.size?result.model:repairGLB(model,analysis.autoPatch);
+ }
  return model;
+}
+
+function repairIndependentHoles(model,candidates){
+ const {analysis}=model, groups=new Map(), capped=[], prepared=[],applied=new Set();
+ for(const candidate of candidates){
+   if(capped.length&&regionIntersectsModel(candidate.patch,candidate.loop,analysis.points,capped.slice(),new Set()))continue;
+   const textured=texturedHolePatch(analysis,candidate.patch);
+   const owner=textured?.owner??candidate.attachment.owner;
+   const batch=owner&&groups.get(owner);
+   if(batch&&Boolean(batch.textured)!==Boolean(textured))continue;
+   if(owner){
+     if(!batch)groups.set(owner,textured?{textured:[]}:{parts:[],attachment:candidate.attachment,untextured:true});
+     if(textured)groups.get(owner).textured.push(textured);
+     else groups.get(owner).parts.push(candidate.patch);
+   }else{
+     prepared.push(prepareGLBRepair(analysis,candidate));
+   }
+   for(let i=0;i<candidate.patch.length;i+=3)capped.push(candidate.patch.slice(i,i+3));
+   applied.add(candidate);
+ }
+ for(const [owner,group] of groups)prepared.push(group.textured?
+   prepareTexturedCaps(owner,group.textured):prepareGLBRepair(analysis,group));
+ if(!prepared.length)return {model,applied};
+ const replaced=new Set();
+ for(const edit of prepared){
+   if(edit.parent)edit.parent.add(edit.mesh);
+   else{
+     replaced.add(edit.mesh.geometry);
+     edit.mesh.geometry=edit.geometry;
+     edit.mesh.material=edit.material;
+   }
+ }
+ for(const {mesh} of analysis.meshes)replaced.delete(mesh.geometry);
+ for(const geometry of replaced)geometry.dispose();
+ return {model:{...model,analysis:analyzeGLB(model.root)},applied};
+}
+
+function prepareTexturedCaps({mesh,mirrored},caps){
+ const geometry=mesh.geometry.clone(),index=geometry.index,count=index?.count??geometry.attributes.position.count;
+ const groups=new Map();
+ for(const {group,indices} of caps){
+   const start=group?.start??0;
+   if(!groups.has(start))groups.set(start,[]);
+   for(const id of mirrored?reverseTriangleIndices(indices):indices)groups.get(start).push(id);
+ }
+ const indices=[];
+ function append(start,count){
+   for(let i=start;i<start+count;i++)indices.push(index?index.getX(i):i);
+   for(const id of groups.get(start)??[])indices.push(id);
+ }
+ if(!Array.isArray(mesh.material))append(0,count);
+ else{
+   let cursor=0;
+   geometry.clearGroups();
+   for(const {start,count,materialIndex} of mesh.geometry.groups.slice().sort((a,b)=>a.start-b.start)){
+     for(;cursor<start;cursor++)indices.push(index?index.getX(cursor):cursor);
+     const offset=indices.length;
+     append(start,count);cursor=start+count;
+     geometry.addGroup(offset,indices.length-offset,materialIndex);
+   }
+   for(;cursor<count;cursor++)indices.push(index?index.getX(cursor):cursor);
+ }
+ geometry.setIndex(indices);
+ return {mesh,geometry,material:mesh.material};
 }
 
 function captureMeshRepair(model){
@@ -110964,15 +111106,18 @@ async function loadGLB(file,withHinge=true) {
    throw fileError('این مدل بیش از چهار وزن استخوان برای هر رأس دارد.');
  if(json.animations?.length&&json.scenes?.length>1)
    throw fileError('حفظ انیمیشن در فایل چندصحنه‌ای فعلاً پشتیبانی نمی‌شود.');
- let validation;
+ let validation,normalError;
  try{validation=await validateGLB(data,file.name)}
  catch(error){
-   if(error.validation?.codes.join()!=='ACCESSOR_WEIGHTS_NON_NORMALIZED')throw error;
-   const corrected=normalizeGLBSkinWeights(data,metadata);
-   if(!corrected)throw error;
-   validation={...(await validateGLB(corrected.data,file.name)),normalizedWeights:corrected.vertices,
-     originalErrors:error.validation.numErrors};
-   data=corrected.data;
+   const report=error.validation;
+   if(report?.codes.join()==='ACCESSOR_WEIGHTS_NON_NORMALIZED'){
+     const corrected=normalizeGLBSkinWeights(data,metadata);
+     if(!corrected)throw error;
+     validation={...(await validateGLB(corrected.data,file.name)),normalizedWeights:corrected.vertices,
+       originalErrors:report.numErrors};
+     data=corrected.data;
+   }else if(repairableNormalValidation(report,json))normalError=error;
+   else throw error;
  }
  const loader=new GLTFLoader();
  const {scene:loaded,animations,parser}=await loader.parseAsync(data,'');
@@ -110982,7 +111127,13 @@ async function loadGLB(file,withHinge=true) {
  root.name=loaded.name;
  root.userData=loaded.userData;
  if(loaded.children.length)root.add(...loaded.children.slice());
- return {...createImportedModel(file.name,root,animations,validation,withHinge),copyright:json.asset.copyright};
+ const model={...createImportedModel(file.name,root,animations,validation,withHinge),copyright:json.asset.copyright};
+ if(normalError){
+   const normalizedNormals=repairImportedNormals(root);
+   if(!normalizedNormals)throw normalError;
+   model.validation={...(await encodeGLB(model)).validation,normalizedNormals,originalErrors:normalError.validation.numErrors};
+ }
+ return model;
 }
 
 function createImportedModel(name,root,animations=[],validation=null,withHinge=true){
@@ -111072,6 +111223,20 @@ function PartHighlight({model,part}) {
  return null;
 }
 
+function boundaryPaths(analysis,project){
+ const projected=new Map(),segments=[[],[]];
+ const at=id=>{
+   if(!projected.has(id))projected.set(id,project(analysis.points[id]).map(value=>value.toFixed(2)).join(','));
+   return projected.get(id);
+ };
+ for(const {a,b} of analysis.boundary){
+   const dashed=!analysis.duplicateCount&&!analysis.repairableBoundary.has(a);
+   segments[Number(dashed)].push('M'+at(a)+'L'+at(b));
+ }
+ return segments.map((list,i)=>list.length>0&&h('path',{key:i,d:list.join(''),fill:'none',stroke:'#ff5364',
+   strokeWidth:4.5,strokeDasharray:i?'6 4':undefined,'data-boundary':true,pointerEvents:'none'}));
+}
+
 function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,chooseAxis,contacts,
   manualPatch,holeAppearance,regionFaces,regionPreview,selectFace,comparing}) {
  const drag=useRef(null),[failed,fail]=useState(false);
@@ -111150,7 +111315,7 @@ function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,choose
      regionPolygon(regionPreview.patch.slice(i*3,i*3+3),'preview'+i,true)):
      regionFaces?.map(id=>regionPolygon(analysis.triangles[id],'selected'+id,false)),
    !comparing&&!holeAppearance&&h(React.Fragment,null,
-   analysis.boundary.map(({a,b})=>line(project(analysis.points[a]),project(analysis.points[b]),
+   analysis.boundary.length>512?boundaryPaths(analysis,project):analysis.boundary.map(({a,b})=>line(project(analysis.points[a]),project(analysis.points[b]),
      '#ff5364',4.5,a+','+b,{'data-boundary':true,pointerEvents:'none',
        strokeDasharray:analysis.repairableBoundary.has(a)||analysis.duplicateCount?undefined:'6 4'})),
      Array.from(analysis.duplicateFaces,ids=>h('polygon',{key:'duplicate'+ids.join(','),
@@ -111336,12 +111501,13 @@ function modelRepairRecommendations(analysis){
  const tasks=[];
  if(analysis.duplicateCount)tasks.push({id:'duplicates',kind:'cleanup',selected:true,
    title:format(analysis.duplicateCount)+' مثلث تکراری · حذف'});
- const cleanable=analysis.removableDegenerate||analysis.windingFaces.length;
+ const cleanable=analysis.removableDegenerate;
  const needsRecheck=analysis.duplicateCount&&(analysis.degenerateFaces.length||analysis.conflictEdges.length);
  if(cleanable||needsRecheck)tasks.push({id:'cleanup',kind:'cleanup',selected:true,
-   title:'پاک‌سازی وجه‌های بدون مساحت و جهت‌های معیوب',
-   detail:format(analysis.removableDegenerate)+' وجه قابل حذف · '+format(analysis.windingFaces.length)+' وجه قابل اصلاح جهت'});
- const canRecheck=Boolean(analysis.duplicateCount||cleanable);
+   title:'حذف وجه‌های بدون مساحت',detail:format(analysis.removableDegenerate)+' وجه قابل حذف'});
+ if(analysis.windingFaces.length)tasks.push({id:'winding',kind:'cleanup',selected:false,
+   title:'اصلاح جهت وجه‌ها',detail:format(analysis.windingFaces.length)+' وجه قابل اصلاح جهت'});
+ const canRecheck=Boolean(analysis.duplicateCount||cleanable||analysis.windingFaces.length);
  for(const [index,record] of analysis.quality.records.entries()){
    if(record.kind==='opening'||(!record.candidate&&!canRecheck))continue;
    const key=repairLoopKey(analysis,record.loop);
@@ -111358,17 +111524,37 @@ function executeModelRepairPlan(model,tasks,selected){
  const snapshot=captureMeshRepair(model);
  let current=model;
  const completed=[],skipped=[];
+ const batched=new Set();let plannedHoles=false;
  try{
    for(const task of tasks){
      if(!selected.has(task.id))continue;
-     const before=current.analysis;
+     let before=current.analysis;
      if(task.id==='duplicates'){
        if(before.duplicateCount)current=removeDuplicateTriangles(current);
      }else if(task.id==='cleanup'){
-       if(before.removableDegenerate||before.windingFaces.length)current=cleanMeshGeometry(current);
+       if(before.removableDegenerate)current=cleanMeshGeometry(current,false);
+     }else if(task.id==='winding'){
+       if(before.windingFaces.length)current=cleanMeshGeometry(current);
      }else{
+       if(!plannedHoles){
+         plannedHoles=true;
+         const byLoop=new Map([...before.manualPatches,...before.quadPatches].filter(candidate=>!candidate.large)
+           .map(candidate=>[repairLoopKey(before,candidate.loop),candidate]));
+         const proposals=new Map();
+         for(const selectedTask of tasks){
+           if(selectedTask.kind!=='hole'||!selected.has(selectedTask.id))continue;
+           const candidate=byLoop.get(selectedTask.loopKey);
+           const record=candidate&&before.quality.byVertex.get(candidate.loop[0]);
+           if(record&&record.kind!=='opening'&&(selectedTask.review||record.kind==='defect'))proposals.set(candidate,selectedTask);
+         }
+         const result=repairIndependentHoles(current,[...proposals.keys()]);
+         current=result.model;
+         for(const candidate of result.applied)batched.add(proposals.get(candidate).id);
+       }
+       if(batched.has(task.id)){completed.push(task.title);continue;}
+       before=current.analysis;
        const candidates=[...before.manualPatches,...before.quadPatches];
-       let proposal=candidates.find(item=>repairLoopKey(before,item.loop)===task.loopKey);
+       let proposal=candidates.find(item=>repairLoopKey(state,item.loop)===task.loopKey);
        const record=proposal&&before.quality.byVertex.get(proposal.loop[0]);
        // Recheck the same boundary after earlier edits. Never automatically close a newly protected opening.
        if(record&&record.kind!=='opening'&&(task.review||record.kind==='defect')){
@@ -112733,12 +112919,13 @@ function exteriorAppearance(analysis,output,field,cell){
    const geometry=mesh.geometry,start=(id-firstTriangle)*3;
    const group=geometry.groups.find(group=>group.start<=start&&start<group.start+group.count);
    const material=Array.isArray(mesh.material)?mesh.material[group?.materialIndex]:mesh.material;
-   return {geometry,material,indices:[0,1,2].map(i=>geometry.index?.getX(start+i)??start+i)};
+   return {geometry,material,indices:[0,1,2].map(i=>geometry.index?.getX(start+i)??start+i),
+     normalMatrix:output.referenceNormals&&new T.Matrix3().getNormalMatrix(mesh.matrixWorld)};
  });
  const vertices=Array.from({length:output.vertProperties.length/3},(_,i)=>new V().fromArray(output.vertProperties,i*3));
  const worldVertices=[],vertexDistances=[];
  const byMaterial=new Map(),triangle=new T.Triangle(),weights=new V(),closest=new V();
- const corners=[],mid=new V();
+ const corners=[],mid=new V(),shadingNormal=new V();
  const deviation={vertices:0,centers:0};
  for(let start=0;start<output.triVerts.length;start+=3){
    const ids=output.triVerts.subarray(start,start+3);
@@ -112753,8 +112940,10 @@ function exteriorAppearance(analysis,output,field,cell){
    const names=Object.keys(attributes).filter(name=>name!=='position'&&name!=='normal').sort();
    const materialKey=donor.material.uuid+'|'+names.map(name=>name+attributes[name].itemSize).join(',');
    if(!byMaterial.has(materialKey))byMaterial.set(materialKey,{material:donor.material,positions:[],
-     channels:names.map(name=>({name,size:attributes[name].itemSize,values:[]})),indices:[],vertices:new Map(),donors:[]});
+     channels:names.map(name=>({name,size:attributes[name].itemSize,values:[]})),indices:[],vertices:new Map(),
+     donors:[],faces:[],normals:[]});
    const group=byMaterial.get(materialKey);
+   if(output.anchored)group.faces.push(start/3);
    triangle.set(...hit.corners);
    for(const [i,id] of ids.entries()){
      const point=vertices[id],key=id+':'+hit.id;
@@ -112768,6 +112957,20 @@ function exteriorAppearance(analysis,output,field,cell){
        }
        triangle.closestPointToPoint(point,closest);
        triangle.getBarycoord(closest,weights);
+       if(output.referenceNormals){
+         const normal=attributes.normal;
+         shadingNormal.set(0,0,0);
+         if(normal){
+           for(const [j,vertex] of donor.indices.entries()){
+             const weight=weights.getComponent(j);
+             shadingNormal.x+=weight*normal.getX(vertex);
+             shadingNormal.y+=weight*normal.getY(vertex);
+             shadingNormal.z+=weight*normal.getZ(vertex);
+           }
+           shadingNormal.applyNormalMatrix(donor.normalMatrix);
+         }
+         group.normals.push(shadingNormal.x,shadingNormal.y,shadingNormal.z);
+       }
        group.vertices.set(key,group.positions.length/3);
        group.positions.push(...worldVertices[id]);
        group.donors.push(hit.id);
@@ -112780,16 +112983,24 @@ function exteriorAppearance(analysis,output,field,cell){
    }
  }
  const charts=[];
- const meshes=[...byMaterial.values()].map(({material,positions,channels,indices,donors})=>{
+ const meshes=[...byMaterial.values()].map(({material,positions,channels,indices,donors,normals})=>{
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
    for(const {name,size,values} of channels)geometry.setAttribute(name,new T.Float32BufferAttribute(values,size));
    geometry.setIndex(indices);
    geometry.computeVertexNormals();
+   if(output.referenceNormals){
+     const computed=geometry.attributes.normal,sample=new V();
+     for(let i=0;i<computed.count;i++){
+       shadingNormal.fromArray(normals,i*3);
+       sample.fromBufferAttribute(computed,i);
+       if(shadingNormal.dot(sample)>.9)computed.setXYZ(i,shadingNormal.x,shadingNormal.y,shadingNormal.z);
+     }
+   }
    charts.push(donors);
    return new T.Mesh(geometry,material);
  });
- return {meshes,charts,deviation};
+ return {meshes,charts,deviation,rawFaces:[...byMaterial.values()].flatMap(group=>group.faces)};
 }
 
 function exteriorGrid(field,cell){
@@ -112804,16 +113015,16 @@ function exteriorGrid(field,cell){
  return {nx,ny,nz,layer,origin,coordinate,offsets:[0,1,nx,nx+1,layer,layer+1,layer+nx,layer+nx+1]};
 }
 
-function exteriorSample(field,cell,coordinate){
- const value=field.sdf(coordinate)+cell*.06;
+function exteriorSample(field,cell,coordinate,offset=cell*.06){
+ const value=field.sdf(coordinate)+offset;
  return (value>0?1:-1)*Math.max(Math.abs(value),cell*.24);
 }
 
-async function sampleExteriorCpu(field,grid,cell){
+async function sampleExteriorCpu(field,grid,cell,offset){
  const {nz,layer,coordinate}=grid,values=new Float32Array(layer*nz);
  for(let iz=0;iz<nz;iz++){
    const end=(iz+1)*layer;
-   for(let id=iz*layer;id<end;id++)values[id]=exteriorSample(field,cell,coordinate(id));
+   for(let id=iz*layer;id<end;id++)values[id]=exteriorSample(field,cell,coordinate(id),offset);
    if(iz%8===0)await new Promise(resolve=>setTimeout(resolve,0));
  }
  return values;
@@ -112846,6 +113057,74 @@ function refineExteriorGpuSamples(field,grid,cell,values){
    }
  }
  return refined;
+}
+
+// A thin span can lie entirely between samples, leaving air where the input has solid.
+// Recover those spans with a narrow band around the source faces and fill sealed air.
+async function stabilizeExteriorSamples(field,grid,cell,radius){
+ const {layer,nz,coordinate}=grid;
+ const stabilized=new Float32Array(layer*nz);
+ for(let z=0;z<nz;z++){
+   const end=(z+1)*layer;
+   for(let id=z*layer;id<end;id++){
+     const distance=field.sdf(coordinate(id));
+     const value=Math.max(distance+cell*.06,radius-Math.abs(distance));
+     stabilized[id]=(value>0?1:-1)*Math.max(Math.abs(value),cell*.02);
+   }
+   if(z%8===0)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ fillEnclosedGridAir(stabilized,grid);
+ return stabilized;
+}
+
+function sameExteriorTopology(a,b){
+ const signature=analysis=>analysis.componentEuler.slice().sort((x,y)=>x-y).join(',');
+ return signature(a)===signature(b);
+}
+
+// Keep the stable mesh connectivity and keep undamaged faces parallel to the input planes.
+// Fade the projection at creases and at the boundary of each intersecting region.
+function alignExteriorPlanes(analysis,field,output,scan,cell,radius){
+ const affected=new Set(scan.zones.flatMap(zone=>zone.faces));
+ const planes=field.index.faces.map(({corners})=>new T.Triangle(...corners));
+ const normals=planes.map(plane=>plane.getNormal(new V()));
+ const edgeFaces=new Map();
+ analysis.triangles.forEach((face,id)=>face.forEach((vertex,j)=>{
+   const key=edgeKey(vertex,face[(j+1)%3]);
+   if(!edgeFaces.has(key))edgeFaces.set(key,[]);
+   edgeFaces.get(key).push(id);
+ }));
+ const limits=analysis.triangles.map((face,id)=>face.map((_,j)=>{
+   const a=(j+1)%3,b=(j+2)%3;
+   const adjacent=edgeFaces.get(edgeKey(face[a],face[b])).find(other=>other!==id);
+   if(adjacent!==undefined&&!affected.has(adjacent)&&normals[id].dot(normals[adjacent])>.99995)return Infinity;
+   const corners=field.index.faces[id].corners;
+   return 2*planes[id].getArea()/corners[a].distanceTo(corners[b]);
+ }));
+ const points=output.vertProperties.slice();
+ const point=new V(),projection=new V(),weights=new V();
+ let anchored=0;
+ for(let i=0;i<points.length;i+=3){
+   point.fromArray(points,i);
+   const {hit}=field.nearest(point,cell*1.5);
+   if(!hit||affected.has(hit.id))continue;
+   const {id}=hit,normal=normals[id],plane=planes[id];
+   const distance=normal.dot(projection.copy(point).sub(plane.a));
+   if(Math.abs(distance-radius)>cell*.25)continue;
+   projection.copy(point).addScaledVector(normal,-distance);
+   if(!plane.getBarycoord(projection,weights))continue;
+   let margin=Infinity;
+   for(let j=0;j<3;j++){
+     const weight=weights.getComponent(j);
+     if(weight<0){margin=0;break;}
+     if(Number.isFinite(limits[id][j]))margin=Math.min(margin,weight*limits[id][j]);
+   }
+   const strength=T.MathUtils.smoothstep(margin,cell*.35,cell*2);
+   if(!strength)continue;
+   point.addScaledVector(normal,(radius-distance)*strength).toArray(points,i);
+   if(strength===1)anchored++;
+ }
+ return anchored?{...output,vertProperties:points,anchored}:null;
 }
 
 // The same body diagonal in every grid cell gives matching faces on cell borders.
@@ -112908,7 +113187,7 @@ async function previewExteriorRepair(model,before,backend='auto'){
        const gpuMs=performance.now()-start;
        const refinedSamples=refineExteriorGpuSamples(field,grid,cell,values);
        const timing={samplingMs:performance.now()-start,gpuMs,refinedSamples,totalSamples:values.length};
-       const result=await finishExteriorRepair(model,field,cell,diameter,grid,values);
+       const result=await finishExteriorRepair(model,before,field,cell,diameter,grid,values);
        if(result)return {...result,backend:'gpu',timing:{...timing,...result.timing}};
      }
    }catch(failure){
@@ -112919,21 +113198,87 @@ async function previewExteriorRepair(model,before,backend='auto'){
  const start=performance.now();
  const values=await sampleExteriorCpu(field,grid,cell);
  const timing={samplingMs:performance.now()-start,totalSamples:values.length};
- const result=await finishExteriorRepair(model,field,cell,diameter,grid,values);
+ const result=await finishExteriorRepair(model,before,field,cell,diameter,grid,values);
  return result?{...result,backend:'cpu',timing:{...timing,...result.timing}}:error;
 }
 
-async function finishExteriorRepair(model,field,cell,diameter,grid,values){
- let start=performance.now();
- const output=triangulateExteriorGrid(grid,values);
- const timing={triangulationMs:performance.now()-start,validationMs:0,simplificationMs:0};
- if(!output.triVerts.length)return null;
- start=performance.now();
- const appearance=exteriorAppearance(model.analysis,output,field,cell);
- if(!appearance)return null;
- const dense=exteriorPreviewModel(model,appearance.meshes);
- timing.appearanceMs=performance.now()-start;
+async function finishExteriorRepair(model,before,field,cell,diameter,grid,values){
+ const {analysis:source}=model;
+ const timing={triangulationMs:0,appearanceMs:0,validationMs:0,simplificationMs:0,stabilizationMs:0};
+ function candidate(samples,referenceNormals=false){
+   const start=performance.now();
+   const output=triangulateExteriorGrid(grid,samples);
+   timing.triangulationMs+=performance.now()-start;
+   return buildCandidate({...output,referenceNormals});
+ }
+ function buildCandidate(output){
+   if(!output.triVerts.length)return null;
+   const start=performance.now();
+   const appearance=exteriorAppearance(source,output,field,cell);
+   const dense=appearance&&exteriorPreviewModel(model,appearance.meshes);
+   timing.appearanceMs+=performance.now()-start;
+   return dense&&{appearance,dense,output};
+ }
+ let selected=candidate(values),stabilizationRadius=0;
+ if(source.components.length===1&&(!selected||!sameExteriorTopology(source,selected.dense.analysis))){
+   if(selected)disposeExterior(selected.dense);
+   selected=null;
+   if(source.componentEuler[0]!==2)return null;
+   // Use one continuous field on both sides of each crossing. Mixing an inflated
+   // interior value with the uninflated exterior distance offsets planar cuts unevenly.
+   for(const width of [.6,.8,1]){
+     const radius=width*cell;
+     const start=performance.now();
+     const stabilized=await stabilizeExteriorSamples(field,grid,cell,radius);
+     timing.stabilizationMs+=performance.now()-start;
+     const stable=candidate(stabilized,true);
+     if(!stable)continue;
+     if(sameExteriorTopology(source,stable.dense.analysis)){
+       selected=stable;
+       stabilizationRadius=radius;
+       break;
+     }
+     disposeExterior(stable.dense);
+   }
+ }
+ if(!selected)return null;
+ function inputError(preview){
+   if(!stabilizationRadius)return 0;
+   const limit=diameter*.02;
+   return exteriorDistanceToInput(source,exteriorField(preview.analysis,limit),limit)/diameter;
+ }
+ let anchored=0;
+ if(stabilizationRadius){
+   const start=performance.now();
+   const aligned=alignExteriorPlanes(source,field,selected.output,before,cell,stabilizationRadius);
+   timing.stabilizationMs+=performance.now()-start;
+   for(let attempt=0;aligned&&attempt<3;attempt++){
+     const flat=buildCandidate(aligned);
+     if(!flat)break;
+     const validationStart=performance.now();
+     const faces=flat.appearance.rawFaces.map(id=>({id,quality:true}));
+     const audit=await inspectExteriorCandidate(flat.dense,faces,source);
+     timing.validationMs+=performance.now()-validationStart;
+     if(audit.valid&&Number.isFinite(inputError(flat.dense))){
+       disposeExterior(selected.dense);
+       selected=flat;
+       anchored=aligned.anchored;
+       break;
+     }
+     disposeExterior(flat.dense);
+     if(!audit.restore.size)break;
+     const vertices=new Set();
+     for(const {id} of audit.restore)for(let j=0;j<3;j++)vertices.add(aligned.triVerts[id*3+j]);
+     const original=selected.output.vertProperties,points=aligned.vertProperties;
+     for(const vertex of vertices)for(let j=0;j<3;j++){
+       const i=vertex*3+j;
+       points[i]=(points[i]+original[i])*.5;
+     }
+   }
+ }
+ const {appearance,dense}=selected;
  const denseTriangles=dense.analysis.triangleCount;
+ let start;
  await MeshoptSimplifier.ready;
  if(MeshoptSimplifier.supported){
    start=performance.now();
@@ -112947,11 +113292,12 @@ async function finishExteriorRepair(model,field,cell,diameter,grid,values){
      start=performance.now();
      const audit=await inspectExteriorCandidate(preview,faces,dense.analysis);
      const errorRatio=audit.valid?exteriorDistanceToInput(preview.analysis,field,cell*2)/diameter:Infinity;
-     const valid=Number.isFinite(errorRatio)&&await validateExteriorExport(preview);
+     const inputErrorRatio=Number.isFinite(errorRatio)?inputError(preview):Infinity;
+     const valid=Number.isFinite(inputErrorRatio)&&await validateExteriorExport(preview);
      timing.validationMs+=performance.now()-start;
      if(valid){
        disposeExterior(dense);
-       return {preview,scan:audit.scan,exterior:true,errorRatio,denseTriangles,timing,
+       return {preview,scan:audit.scan,exterior:true,errorRatio,inputErrorRatio,stabilizationRadius,anchored,denseTriangles,timing,
          reduction:{surfaceRatio:metrics.distance/diameter,uv:metrics.uv},dispose:()=>disposeExterior(preview)};
      }
      disposeExterior(preview);
@@ -112964,10 +113310,11 @@ async function finishExteriorRepair(model,field,cell,diameter,grid,values){
  }
  start=performance.now();
  const audit=await inspectExteriorCandidate(dense);
- const valid=audit.valid&&await validateExteriorExport(dense);
+ const inputErrorRatio=audit.valid?inputError(dense):Infinity;
+ const valid=Number.isFinite(inputErrorRatio)&&await validateExteriorExport(dense);
  timing.validationMs+=performance.now()-start;
  if(!valid){disposeExterior(dense);return null}
- return {preview:dense,scan:audit.scan,exterior:true,denseTriangles,timing,
+ return {preview:dense,scan:audit.scan,exterior:true,inputErrorRatio,stabilizationRadius,anchored,denseTriangles,timing,
    errorRatio:Math.max(...Object.values(appearance.deviation))/diameter,dispose:()=>disposeExterior(dense)};
 }
 
@@ -113008,8 +113355,7 @@ async function inspectExteriorCandidate(preview,chartByFace,baseline){
    return {valid:false,restore};
  }
  const scan=await inspectMeshIntersections(analysis,undefined,Infinity,(a,b)=>{mark(a);mark(b)});
- const euler=model=>model.componentEuler.slice().sort((a,b)=>a-b).join(',');
- const valid=!scan.internal&&!scan.betweenParts&&(!baseline||euler(analysis)===euler(baseline));
+ const valid=!scan.internal&&!scan.betweenParts&&(!baseline||sameExteriorTopology(analysis,baseline));
  return {valid,scan,restore};
 }
 
@@ -113154,6 +113500,72 @@ function buildExteriorSimplification(plans){
    return new T.Mesh(compactSimplifiedGeometry(mesh.geometry,sections),mesh.material);
  });
  return {meshes,faces,metrics};
+}
+
+function canSolidifyOpenMesh(model){
+ const {analysis}=model;
+ return analysis.boundary.length>0&&analysis.triangleCount<=12000&&!model.hinge&&!model.animations.length&&
+   !analysis.degenerateFaces.length&&!analysis.duplicateCount&&analysis.meshes.every(({mesh,deformed})=>
+     !deformed&&!mesh.children.length&&mesh.matrixWorld.determinant()>0&&
+     Object.keys(mesh.geometry.attributes).every(name=>/^(position|normal|uv\d*|color)$/.test(name)));
+}
+
+function fillEnclosedGridAir(values,{nx,ny,nz,layer}){
+ const exterior=new Uint8Array(values.length),queue=new Uint32Array(values.length);
+ let head=0,tail=0;
+ function visit(id){
+   if(exterior[id]||values[id]>0)return;
+   exterior[id]=1;
+   queue[tail++]=id;
+ }
+ for(let id=0;id<values.length;id++){
+   const x=id%nx,y=Math.floor(id/nx)%ny,z=Math.floor(id/layer);
+   if(!x||x===nx-1||!y||y===ny-1||!z||z===nz-1)visit(id);
+ }
+ // Keep air reachable through an opening even when every wall around it is watertight.
+ while(head<tail){
+   const id=queue[head++],x=id%nx,y=Math.floor(id/nx)%ny,z=Math.floor(id/layer);
+   if(x)visit(id-1);
+   if(x+1<nx)visit(id+1);
+   if(y)visit(id-nx);
+   if(y+1<ny)visit(id+nx);
+   if(z)visit(id-layer);
+   if(z+1<nz)visit(id+layer);
+ }
+ let filled=0;
+ for(let id=0;id<values.length;id++){
+   if(values[id]>0||exterior[id])continue;
+   values[id]=-values[id];
+   filled++;
+ }
+ return filled;
+}
+
+async function previewOpenShell(model){
+ const error={error:'پوستهٔ بسته از آزمون اتصال، تداخل یا فاصلهٔ سطح عبور نکرد.'};
+ if(!canSolidifyOpenMesh(model))return error;
+ const diameter=model.box.getSize(new V()).length(),cell=diameter/102;
+ if(!Number.isFinite(cell)||cell<=0)return error;
+ const radius=cell*1.15,field=exteriorField(model.analysis,cell*2);
+ const grid=exteriorGrid(field,cell),point=new V();
+ // The band around the input triangles joins overlapping surfaces in volume.
+ const band={sdf:coordinate=>radius-Math.sqrt(field.nearest(point.fromArray(coordinate),cell*2).squared)};
+ const start=performance.now(),values=await sampleExteriorCpu(band,grid,cell,0);
+ const enclosedSamples=fillEnclosedGridAir(values,grid);
+ const samplingMs=performance.now()-start;
+ const output=triangulateExteriorGrid(grid,values);
+ const appearance=exteriorAppearance(model.analysis,output,field,cell);
+ if(!appearance?.meshes.length)return error;
+ const preview=exteriorPreviewModel(model,appearance.meshes);
+ const audit=await inspectExteriorCandidate(preview);
+ if(!audit.valid||!await validateExteriorExport(preview)){
+   disposeExterior(preview);
+   return error;
+ }
+ return {preview,scan:audit.scan,exterior:true,openShell:true,radius,enclosedSamples,
+   backend:'cpu',timing:{samplingMs},
+   errorRatio:Math.max(...Object.values(appearance.deviation))/diameter,
+   dispose:()=>disposeExterior(preview)};
 }
 
 const simplifyErrorLimit=.01;
@@ -113323,13 +113735,14 @@ function matchingGeometricEdges(before,after,name){
  return original.size===actual.size&&[...original].every(key=>actual.has(key));
 }
 
-function simplifyGLBPlan(model,budget,attempt=0){
+function simplifyGLBPlan(model,budget,attempt=0,protectedPoints=[]){
  const analysis=model.analysis;
  if(model.hinge)return {error:'کاهش مثلث برای مدل در حالت لولای فعال در دسترس نیست.'};
  if(analysis.duplicateCount||analysis.overlappingCount||analysis.degenerateFaces.length)
    return {error:'پیش از کاهش مثلث، وجه‌های تکراری، هم‌پوشان یا بدون مساحت را بررسی کنید.'};
- const fixedPoints=new Set(analysis.conflictEdges.flatMap(({a,b})=>
-   [analysis.points[a],analysis.points[b]].map(point=>point.toArray().join(','))));
+ const fixedPoints=new Set(protectedPoints);
+ for(const {a,b} of analysis.conflictEdges)
+   for(const id of [a,b])fixedPoints.add(analysis.points[id].toArray().join(','));
  const meshParts=new Map(analysis.meshes.map(({mesh})=>[mesh,simplificationParts(mesh,fixedPoints,Boolean(model.animations?.length))]));
  if([...meshParts.values()].some(parts=>!parts))return {error:'گروه‌بندی متریال یا داده‌های تغییر شکل این مدل پشتیبانی نمی‌شود.'};
  const parts=[...meshParts.values()].flat();
@@ -113378,13 +113791,52 @@ function simplifyGLBPlan(model,budget,attempt=0){
    if(!poseCheck.ok){
      for(const geometry of changes.values())geometry.dispose();
      const conservative=Math.ceil((analysis.triangleCount+Math.max(budget,updated.triangleCount))/2);
-     if(attempt<3&&conservative<analysis.triangleCount)return simplifyGLBPlan(model,conservative,attempt+1);
+     if(attempt<3&&conservative<analysis.triangleCount)return simplifyGLBPlan(model,conservative,attempt+1,protectedPoints);
      return {error:'کاهش مثلث در حالت‌های آزموده‌شدهٔ انیمیشن از حد مجاز تغییر سطح عبور کرد.'};
    }
  }
  const scene=new T.Scene();
  scene.add(root,...model.scene.children.filter(child=>child.isLight).map(light=>light.clone()));
  return {changes,budget,poseCheck,preview:{...model,root,scene,analysis:updated,hingeMesh:null}};
+}
+
+async function previewProtectedSimplification(model,budget){
+ const protectedPoints=new Set(),originalPairs=new Set();
+ function trackedFaces({points,triangles}){
+   const keys=points.map(point=>point.toArray().join(','));
+   const cache=new Map();
+   const faceKey=id=>{
+     if(!cache.has(id))cache.set(id,triangles[id].map(vertex=>keys[vertex]).sort().join('|'));
+     return cache.get(id);
+   };
+   return {
+     pair:(a,b)=>[faceKey(a),faceKey(b)].sort().join(' / '),
+     protect:id=>triangles[id].forEach(vertex=>protectedPoints.add(keys[vertex]))
+   };
+ }
+ const source=trackedFaces(model.analysis);
+ await inspectMeshIntersections(model.analysis,undefined,Infinity,(a,b)=>{
+   originalPairs.add(source.pair(a,b));
+   source.protect(a);
+   source.protect(b);
+ });
+ for(let pass=0;pass<3;pass++){
+   const plan=simplifyGLBPlan(model,budget,0,protectedPoints);
+   if(plan.error)return plan;
+   const target=trackedFaces(plan.preview.analysis);
+   let introduced=0;
+   const previous=protectedPoints.size;
+   await inspectMeshIntersections(plan.preview.analysis,undefined,Infinity,(a,b)=>{
+     if(originalPairs.has(target.pair(a,b)))return;
+     introduced++;
+     target.protect(a);
+     target.protect(b);
+   });
+   if(!introduced)return plan;
+   for(const geometry of plan.changes.values())geometry.dispose();
+   if(protectedPoints.size===previous)break;
+ }
+ return {error:'با این بودجه کاهشِ بدون تداخل تازه پیدا نشد.'};
 }
 
 function verifySimplifiedPoses(before,after,animations,meshIds){
@@ -113460,6 +113912,196 @@ function applySimplification(model,plan){
  return {...model,analysis,hingeMesh:model.animations?.length?null:hingeSource(analysis)};
 }
 
+// Commands take the current imported model and explicit operation parameters.
+// Results are a report, a candidate to review, or a user-facing error.
+function meshCommandError(error){return {kind:'error',error}}
+
+const meshCommandUnavailable='این فرمان در وضعیت فعلی مدل قابل اجرا نیست.';
+
+function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
+ if(!model)return meshCommandError('ابتدا یک مدل وارد کنید.');
+ const {analysis}=model;
+ if(command.action==='scan'){
+   if(model.hinge)return meshCommandError(meshCommandUnavailable);
+   return inspectMeshIntersections(analysis,onProgress).then(report=>({kind:'report',report}));
+ }
+ if(command.action==='simplify'){
+   if(model.hinge)return meshCommandError(meshCommandUnavailable);
+   const {ratio,preserveContacts}=command;
+   const budget=command.budget??(ratio>0&&ratio<1?Math.max(1,Math.floor(analysis.triangleCount*ratio)):undefined);
+   if(budget===undefined)return meshCommandError('چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟');
+   if(!Number.isSafeInteger(budget)||budget<1||budget>=analysis.triangleCount)
+     return meshCommandError('تعداد هدف باید دست‌کم یک و کمتر از تعداد فعلی مثلث‌ها باشد.');
+   return prepareMeshSimplification(model,budget,preserveContacts);
+ }
+ if(command.action==='repair')return prepareMeshRepairCommand(command,model,scan,zone,selectedHole);
+ return meshCommandError('فرمان شناخته نشد.');
+}
+
+async function prepareMeshSimplification(model,budget,preserveContacts){
+ await MeshoptSimplifier.ready;
+ if(!MeshoptSimplifier.supported)return meshCommandError('پیش‌نمایش کاهش مثلث در این مرورگر در دسترس نیست.');
+ const protect=preserveContacts&&!model.analysis.meshes.some(owner=>owner.deformed);
+ const plan=protect?await previewProtectedSimplification(model,budget):simplifyGLBPlan(model,budget);
+ return plan.error?meshCommandError(plan.error):{kind:'simplification',plan};
+}
+
+function prepareMeshRepairCommand(command,model,scan,zone,selectedHole){
+ const {analysis}=model;
+ const cleanable=analysis.removableDegenerate||analysis.windingFaces.length;
+ switch(command.method){
+   case 'automatic':
+     return analysis.autoPatch||analysis.duplicateCount||cleanable?
+       previewAutomaticMeshRepair(model):meshCommandError('اصلاح خودکار قابل اجرا پیدا نشد.');
+   case 'duplicates':
+     return analysis.duplicateCount?previewMeshCleanup(model,removeDuplicateTriangles):
+       meshCommandError('مثلث تکراری پیدا نشد.');
+   case 'cleanup':
+     return cleanable?previewMeshCleanup(model,cleanMeshGeometry):meshCommandError(meshCommandUnavailable);
+   case 'basic-hole':
+     return analysis.patch&&!analysis.duplicateCount?previewMeshCleanup(model,repairGLB):meshCommandError(meshCommandUnavailable);
+   case 'recommended':
+     return !model.hinge&&command.selected.size?
+       previewMeshRepairInWorker(model,command):
+       meshCommandError(meshCommandUnavailable);
+   case 'overlap':
+     if(zone?.count!==1||!redundantOverlapPlan(analysis,zone.pair))return meshCommandError(meshCommandUnavailable);
+     return previewMeshCleanup(model,candidate=>redundantOverlapPlan(candidate.analysis,zone.pair)(candidate));
+   case 'hole':{
+     const index=command.index??selectedHole;
+     const candidate=[...analysis.manualPatches,...analysis.quadPatches,...analysis.rigPatches][index];
+     if(!candidate||analysis.duplicateCount)return meshCommandError('کدام سوراخ ترمیم شود؟ یک سوراخ قابل ترمیم را از فهرست انتخاب کنید.');
+     const proposal=candidate.rigChart?validateRigHole(model,candidate,command.refine):
+       candidate.large?largeHolePlan(analysis,candidate.loop):candidate;
+     return {kind:'hole',index,proposal};
+   }
+   case 'region':{
+     const {faces,preserveCurve}=command;
+     if(model.hinge||faces.length<2)return meshCommandError(meshCommandUnavailable);
+     return {kind:'region',selection:faces,plan:regionRepairPlan(model,faces,preserveCurve)};
+   }
+   case 'side':{
+     const proposal=zone&&intersectionRegionPlan(model,zone.pair,command.side,zone);
+     return proposal?{kind:'region',...proposal}:
+       meshCommandError('برای این سمت وصله‌ای با مرز معتبر و تغییر شکل محدود پیدا نشد.');
+   }
+   case 'exterior':
+     if(!scan)return meshCommandError('ابتدا بررسی تداخل سطوح را اجرا کنید.');
+     if(!canRebuildExterior(model,scan))return meshCommandError(meshCommandUnavailable);
+     return meshSolidCandidate(previewExteriorRepair(model,scan,command.backend));
+   case 'local':
+   case 'union':
+     if(!zone)return meshCommandError('کدام ناحیه ترمیم شود؟ پس از بررسی تداخل، یک ناحیه را انتخاب کنید.');
+     return meshSolidCandidate(command.method==='local'?previewLocalIntersectionRepair(model,zone):
+       previewSolidRepair(model,zone.pair,scan));
+   case 'open-shell':
+     if(!scan)return meshCommandError('ابتدا بررسی تداخل سطوح را اجرا کنید.');
+     return canSolidifyOpenMesh(model)?meshSolidCandidate(previewOpenShell(model)):meshCommandError(meshCommandUnavailable);
+   default:
+     return meshCommandError('کدام بخش مدل باید ترمیم شود؟ یک سوراخ یا ناحیهٔ تداخل را مشخص کنید.');
+ }
+}
+
+async function meshSolidCandidate(candidate){
+ const plan=await candidate;
+ return plan.error?meshCommandError(plan.error):{kind:'repair',plan};
+}
+
+async function repairInWorker(model,command){
+ if(typeof Worker!=='function'||model.hinge||model.animations?.length||model.analysis.meshes.some(({deformed})=>deformed))return null;
+ const source=['cube-engine','cube-logic'].map(id=>document.getElementById(id).textContent);
+ const bootstrap=`
+ const format=String;
+ self.onmessage=({data})=>{
+   try{
+     const root=new T.ObjectLoader().parse(data.root);
+     const input=createImportedModel('',root,[],null,false);
+     const result=data.command?executeModelRepairPlan(input,data.command.tasks,data.command.selected):autoRepairGLB(input);
+     self.postMessage({root:result.root.toJSON(),batchReport:result.batchReport});
+   }catch(error){self.postMessage({error:String(error)});}
+ };`;
+ const url=URL.createObjectURL(new Blob([...source,'\n',bootstrap],{type:'text/javascript'}));
+ let worker;
+ try{
+   const snapshot=meshSnapshotModel(captureMeshRepair(model)), materials=new Map(),workerMaterials=new Map();
+   function prepareMaterial(material){
+     if(workerMaterials.has(material))return workerMaterials.get(material);
+     const copy=material.clone();copy.uuid=material.uuid;
+     for(const [key,texture] of Object.entries(material))if(texture?.isTexture){
+       const placeholder=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1);
+       placeholder.channel=texture.channel;copy[key]=placeholder;
+     }
+     materials.set(material.uuid,material);workerMaterials.set(material,copy);
+     return copy;
+   }
+   snapshot.root.traverse(mesh=>{
+     if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(prepareMaterial):prepareMaterial(mesh.material);
+   });
+   worker=new Worker(url);
+   const output=await new Promise((resolve,reject)=>{
+     worker.onmessage=({data})=>data.root?resolve(data):reject(new Error(data.error));
+     worker.onerror=reject;
+     worker.onmessageerror=reject;
+     worker.postMessage({root:snapshot.root.toJSON(),command});
+   });
+   const root=new T.ObjectLoader().parse(output.root);
+   const original=material=>materials.get(material.uuid)??material;
+   root.traverse(mesh=>{
+     if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(original):original(mesh.material);
+   });
+   return {...model,...createImportedModel(model.name,root,[],model.validation,false),batchReport:output.batchReport};
+ }catch{return null}
+ finally{worker?.terminate();URL.revokeObjectURL(url)}
+}
+
+async function previewAutomaticMeshRepair(model){
+ return previewMeshRepairInWorker(model);
+}
+
+async function previewMeshRepairInWorker(model,command){
+ const preview=await repairInWorker(model,command);
+ if(!preview)return previewMeshCleanup(model,command?candidate=>executeModelRepairPlan(candidate,command.tasks,command.selected):autoRepairGLB);
+ const originals=new Set(model.analysis.meshes.flatMap(({mesh})=>[mesh.material].flat()));
+ return {kind:'repair',plan:{preview,dispose:()=>{
+   const materials=new Set();
+   for(const {mesh} of preview.analysis.meshes){
+     mesh.geometry.dispose();
+     for(const material of [mesh.material].flat())materials.add(material);
+   }
+   for(const material of materials)if(!originals.has(material))material.dispose();
+ }}};
+}
+
+function previewMeshCleanup(model,repair){
+ const {root}=meshSnapshotModel(captureMeshRepair(model));
+ const originals=new Map();
+ const materials=new Set();
+ root.traverse(mesh=>{
+   if(!mesh.isMesh)return;
+   for(const material of [mesh.material].flat())materials.add(material);
+   if(!originals.has(mesh.geometry))originals.set(mesh.geometry,mesh.geometry.clone());
+   mesh.geometry=originals.get(mesh.geometry);
+ });
+ const dispose=()=>{
+   const geometries=new Set();
+   root.traverse(mesh=>{
+     if(!mesh.isMesh)return;
+     geometries.add(mesh.geometry);
+     for(const material of [mesh.material].flat())if(!materials.has(material))material.dispose();
+   });
+   for(const geometry of geometries)geometry.dispose();
+ };
+ try{
+   const input={...model,...createImportedModel(model.name,root,model.animations,model.validation,Boolean(model.hinge))};
+   const preview=repair(input);
+   if(preview.analysis===input.analysis){dispose();return meshCommandError('اصلاح قابل اعمال پیدا نشد.');}
+   return {kind:'repair',plan:{preview,dispose}};
+ }catch(error){
+   dispose();
+   throw error;
+ }
+}
+
 const modelExtension=/\.(glb|obj|fbx)$/i;
 
 function normalizeMeshCommand(input){
@@ -113486,21 +114128,29 @@ function parseLocalMeshCommand(input){
    return {question:'مدل برای کدام کاربرد آماده شود؟ یک کاربرد را مشخص کنید.'};
  }
  const commands=new Map([
-   ['بررسی تداخل','scan'],['تحلیل تداخل','scan'],
-   ['اصلاح خودکار','repair'],['حذف مثلث های تکراری','deduplicate'],
+   ['بررسی تداخل','scan'],['بررسی تداخل سطوح','scan'],['تحلیل تداخل','scan'],
    ['واگرد','undo'],['بازانجام','redo'],['یک مرحله برگرد','undo'],['برگرد به مرحله قبل','undo'],
-   ['اصلاح قبلی رو برگردون','undo'],['دوباره انجام بده','redo'],['رفع خودکار ایرادها','repair'],
+   ['اصلاح قبلی رو برگردون','undo'],['دوباره انجام بده','redo'],
    ['بررسی خودتقاطع','scan'],['تداخل ها رو نشون بده','scan']
  ]);
  if(commands.has(command))return {action:commands.get(command)};
- if(/^(?:پیش نمایش بازسازی پوسته بیرونی|پوسته بیرونی(?: را| رو)? بازسازی کن)$/.test(command))
-   return {action:'exterior'};
+ const repair=command.replace(/^پیش نمایش /,'');
+ if(/^(?:اصلاح خودکار|ترمیم خودکار|رفع خودکار ایرادها)$/.test(repair))return {action:'repair',method:'automatic'};
+ if(repair==='پاک سازی هندسه')return {action:'repair',method:'cleanup'};
+ if(/^(?:بازسازی پوسته بیرونی|پوسته بیرونی(?: را| رو)? بازسازی کن)$/.test(repair))return {action:'repair',method:'exterior'};
+ if(repair==='ترمیم موضعی')return {action:'repair',method:'local'};
+ if(repair==='ادغام پوسته ها')return {action:'repair',method:'union'};
+ if(repair==='ضخیم کردن مش باز')return {action:'repair',method:'open-shell'};
+ if(/^(?:بستن|ترمیم) سوراخ انتخاب شده$/.test(repair))return {action:'repair',method:'hole'};
+ const hole=repair.match(/^(?:بستن|ترمیم) سوراخ ([1-9][0-9]*)$/)?.[1];
+ if(hole&&Number.isSafeInteger(Number(hole)))return {action:'repair',method:'hole',index:Number(hole)-1};
  if(/^(?:این )?(?:مدل (?:برای چه کاری مناسبه|به چه کاری می ?خوره)|کاربرد مدل (?:چیه|چیست)|کاربرد مدل رو پیشنهاد بده)$/.test(command))
    return {action:'suggestUsage'};
  if(/^(?:(?:خود ?تقاطع(?: ها)?|تداخل(?: ها| سطوح| مدل| های مش)?) (?:را |رو )?(?:پیدا کن|بررسی کن|چک کن|نشان بده|نشون بده)|(?:مش|مدل) (?:را |رو )?از نظر (?:تداخل|خود ?تقاطع) (?:بررسی|چک) کن)$/.test(command))
    return {action:'scan'};
- if(/^(?:(?:مثلث های|وجه های|سطح های) تکراری|تکراری ها)(?: را| رو)? (?:حذف کن|پاک کن|بردار)$/.test(command))return {action:'deduplicate'};
- const budget=command.match(/^(?:کاهش(?: تعداد)?(?: مثلث ها)? به ([0-9٬,]+) مثلث|(?:تعداد )?مثلث ها(?: را| رو)? (?:به|تا) ([0-9٬,]+)(?: مثلث)? (?:برسان|کم کن|کاهش بده))$/);
+ if(repair==='حذف مثلث های تکراری'||/^(?:(?:مثلث های|وجه های|سطح های) تکراری|تکراری ها)(?: را| رو)? (?:حذف کن|پاک کن|بردار)$/.test(repair))
+   return {action:'repair',method:'duplicates'};
+ const budget=repair.match(/^(?:کاهش(?: تعداد)?(?: مثلث(?: ها)?)? به ([0-9٬,]+) مثلث|(?:تعداد )?مثلث ها(?: را| رو)? (?:به|تا) ([0-9٬,]+)(?: مثلث)? (?:برسان|کم کن|کاهش بده))$/);
  if(budget){
    const count=Number((budget[1]??budget[2]).replace(/[٬,]/g,''));
    if(Number.isSafeInteger(count)&&count>0)return {action:'simplify',budget:count};
@@ -113509,10 +114159,10 @@ function parseLocalMeshCommand(input){
    return {action:'simplify',ratio:.5};
  const percentage=command.match(/^(?:(?:مدل|مش|مثلث ها|تعداد مثلث ها)(?: را| رو)? )?([0-9]{1,2})\s*(?:درصد|[%٪]) (?:سبک(?: تر)? کن|کم کن|کاهش بده)$/)?.[1];
  if(percentage&&Number(percentage)>0)return {action:'simplify',ratio:1-Number(percentage)/100};
- if(/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(command))
-   return {question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟'};
- if(/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(command))
-   return {question:'کدام ناحیه باید اصلاح شود؟ برای انتخاب ناحیه، ابتدا تداخل‌ها یا مرزهای باز را بررسی کنید.'};
+ if(repair==='کاهش مثلث'||/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(repair))
+   return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟'};
+ if(/^(?:ترمیم|بستن سوراخ|ترمیم سوراخ)$/.test(repair)||/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(repair))
+   return {action:'repair',question:'کدام ناحیه باید اصلاح شود؟ شمارهٔ سوراخ یا روش ترمیم را مشخص کنید.'};
  return null;
 }
 
@@ -113527,6 +114177,29 @@ function planMeshCommand(input){
    return parsed?[parsed]:stage.split(/\s+و\s+/).map(parseLocalMeshCommand);
  });
  return plan.length>1&&plan.length<=8&&plan.every(Boolean)?plan:null;
+}
+
+function clarifyMeshCommand(input,action){
+ const answer=normalizeMeshCommand(input);
+ const parsed=parseLocalMeshCommand(answer);
+ if(parsed?.action===action&&!parsed.question)return parsed;
+ if(action==='simplify'){
+   if(/^[0-9]{1,2}\s*(?:درصد|[%٪])$/.test(answer))return parseLocalMeshCommand(answer+' کم کن');
+   if(/^[0-9٬,]+ مثلث$/.test(answer))return parseLocalMeshCommand('کاهش به '+answer);
+ }
+ if(action==='repair'&&/^سوراخ [1-9][0-9]*$/.test(answer))return parseLocalMeshCommand('ترمیم '+answer);
+ return null;
+}
+
+function meshCommandLabel(step){
+ if(step.action==='repair')return {
+   automatic:'پیش‌نمایش اصلاح خودکار',duplicates:'پیش‌نمایش حذف مثلث‌های تکراری',cleanup:'پیش‌نمایش پاک‌سازی هندسه',
+   hole:step.index===undefined?'پیش‌نمایش ترمیم سوراخ انتخاب‌شده':'پیش‌نمایش ترمیم سوراخ '+format(step.index+1),
+   local:'پیش‌نمایش ترمیم موضعی',union:'پیش‌نمایش ادغام پوسته‌ها',
+   exterior:'پیش‌نمایش بازسازی پوستهٔ بیرونی','open-shell':'پیش‌نمایش ضخیم‌کردن مش باز'
+ }[step.method];
+ return {scan:'بررسی تداخل',simplify:'پیش‌نمایش کاهش مثلث',undo:'واگرد',redo:'بازانجام',
+   usage:'نمایش راهنمای کاربرد',suggestUsage:'پیشنهاد کاربرد مدل'}[step.action];
 }
 
 function modelUsageAdvice(model,usage){
@@ -113689,7 +114362,7 @@ async function repairModelBatch(files,onResult){
    let result;
    try{
      const input=await loadModel(file,files);
-     const output=autoRepairGLB(input);
+     const output=await repairInWorker(input)??autoRepairGLB(input);
      const {binary,validation}=await encodeGLB(output);
      result={name:file.name,binary,validation,before:input.analysis.triangleCount,
        after:output.analysis.triangleCount,openBefore:input.analysis.loops,openAfter:output.analysis.loops};
@@ -113705,6 +114378,38 @@ async function repairModelBatch(files,onResult){
 }
 
 const projectSignature='CUBEPROJ';
+const builtinSignature='CUBEBUILTIN\n';
+
+function builtinCubeModel(verts,faces){
+ const indexed=new T.BufferGeometry();
+ indexed.setAttribute('position',new T.Float32BufferAttribute(verts.flatMap(p=>p.toArray()),3));
+ indexed.setIndex(faces.flatMap(([a,b,c,d])=>[a,b,c,a,c,d]));
+ const geometry=indexed.toNonIndexed();indexed.dispose();geometry.computeVertexNormals();
+ const root=new T.Scene();root.add(new T.Mesh(geometry,new T.MeshStandardMaterial({color:0xb8bdc7})));
+ return {root,name:'مکعب.glb'};
+}
+
+function encodeBuiltinCube(verts,faces,history,view){
+ const state=({verts,faces})=>({verts:verts.map(v=>v.toArray()),faces});
+ return new Blob([builtinSignature,JSON.stringify({...state({verts,faces}),view,
+   history:{undo:history.undo.map(state),redo:history.redo.map(state)}})],{type:'application/octet-stream'});
+}
+
+async function loadBuiltinCube(file,invalid){
+ function state(value){
+   const {verts,faces}=value??{};
+   if(!Array.isArray(verts)||verts.length!==8||!verts.every(v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite))||
+     !Array.isArray(faces)||faces.length<5||faces.length>6||!faces.every(f=>Array.isArray(f)&&f.length===4&&
+       new Set(f).size===4&&f.every(i=>Number.isInteger(i)&&i>=0&&i<8)))throw invalid();
+   const points=verts.map(coord=>new V(...coord));
+   if(size(points).some(n=>n<.000999999||n>100.000001))throw invalid();
+   return {verts:points,faces};
+ }
+ try{
+   const data=JSON.parse(await file.slice(builtinSignature.length).text());
+   return {builtin:{...state(data),history:{undo:data.history.undo.map(state),redo:data.history.redo.map(state)}},view:data.view};
+ }catch{throw invalid()}
+}
 
 function meshSnapshotModel({model,meshes}){
  const sourceToClone=new Map();
@@ -113744,23 +114449,37 @@ function meshSnapshotModel({model,meshes}){
 
 async function encodeCubeProject(model,history,view){
  const states=[...history.undo,captureMeshRepair(model),...history.redo.slice().reverse()];
- const binaries=[],steps=[];
+ const blocks=[],steps=[],lookup=new Map();
+ function store(bytes){
+   const key=[bytes.length,bytes[0],bytes[bytes.length>>1],bytes.at(-1)].join(',');
+   const options=lookup.get(key)??[];
+   const match=options.find(id=>blocks[id].every((value,i)=>value===bytes[i]));
+   if(match!==undefined)return match;
+   const id=blocks.length;
+   blocks.push(bytes);options.push(id);lookup.set(key,options);
+   return id;
+ }
  for(const state of states){
    const {binary}=await encodeGLB(meshSnapshotModel(state));
-   binaries.push(binary);
+   const {json,binaryStart}=readGLBMetadata(binary),bytes=new Uint8Array(binary);
+   const offsets=[...new Set([0,binaryStart+8,...(json.bufferViews??[]).map(view=>binaryStart+8+(view.byteOffset??0)),binary.byteLength])]
+     .filter(offset=>offset<=binary.byteLength).sort((a,b)=>a-b);
+   const parts=offsets.slice(1).map((end,i)=>store(bytes.subarray(offsets[i],end)));
    const hinge=state.hinge;
-   steps.push({name:state.model.name,length:binary.byteLength,hinge:hinge?
+   steps.push({name:state.model.name,length:binary.byteLength,parts,hinge:hinge?
      {part:hinge.part,start:hinge.start.toArray(),end:hinge.end.toArray()}:null});
  }
- const metadata=new TextEncoder().encode(JSON.stringify({version:1,cursor:history.undo.length,steps,view}));
+ const metadata=new TextEncoder().encode(JSON.stringify({version:2,cursor:history.undo.length,steps,view,
+   blocks:blocks.map(bytes=>bytes.length)}));
  const size=new Uint8Array(4);
  new DataView(size.buffer).setUint32(0,metadata.length,true);
- return new Blob([projectSignature,size,metadata,...binaries],{type:'application/octet-stream'});
+ return new Blob([projectSignature,size,metadata,...blocks],{type:'application/octet-stream'});
 }
 
 async function loadCubeProject(file){
  const header=new Uint8Array(await file.slice(0,12).arrayBuffer()), decoder=new TextDecoder();
  const invalid=()=>fileError('ساختار پروژهٔ مکعب معتبر نیست.');
+ if(decoder.decode(header)===builtinSignature)return loadBuiltinCube(file,invalid);
  if(header.length!==12||decoder.decode(header.subarray(0,8))!==projectSignature)throw invalid();
  const metadataLength=new DataView(header.buffer).getUint32(8,true);
  if(!metadataLength||metadataLength>file.size-12)throw invalid();
@@ -113768,14 +114487,29 @@ async function loadCubeProject(file){
  try{metadata=JSON.parse(decoder.decode(await file.slice(12,12+metadataLength).arrayBuffer()))}
  catch{throw invalid()}
  const {version,cursor,steps,view}=metadata??{};
- if(version!==1||!Array.isArray(steps)||!Number.isInteger(cursor)||cursor<0||cursor>=steps.length)throw invalid();
+ if(![1,2].includes(version)||!Array.isArray(steps)||!Number.isInteger(cursor)||cursor<0||cursor>=steps.length)throw invalid();
  let offset=12+metadataLength;
+ const blocks=[];
+ if(version===2){
+   if(!Array.isArray(metadata.blocks))throw invalid();
+   for(const length of metadata.blocks){
+     if(!Number.isSafeInteger(length)||length<1||length>file.size-offset)throw invalid();
+     blocks.push(file.slice(offset,offset+length));offset+=length;
+   }
+ }
  const models=[];
  for(const step of steps){
-   if(!step||typeof step.name!=='string'||!Number.isSafeInteger(step.length)||step.length<20||
-     step.length>file.size-offset)throw invalid();
-   const model=await loadGLB(new File([file.slice(offset,offset+step.length)],step.name),false);
-   offset+=step.length;
+   if(!step||typeof step.name!=='string'||!Number.isSafeInteger(step.length)||step.length<20)throw invalid();
+   let parts;
+   if(version===1){
+     if(step.length>file.size-offset)throw invalid();
+     parts=[file.slice(offset,offset+step.length)];offset+=step.length;
+   }else{
+     if(!Array.isArray(step.parts)||step.parts.some(id=>!Number.isInteger(id)||!blocks[id]))throw invalid();
+     parts=step.parts.map(id=>blocks[id]);
+     if(parts.reduce((length,block)=>length+block.size,0)!==step.length)throw invalid();
+   }
+   const model=await loadGLB(new File(parts,step.name),false);
    let hinge=null;
    if(step.hinge){
      const {part,start,end}=step.hinge;
@@ -113793,8 +114527,10 @@ async function loadCubeProject(file){
    history:{undo:models.slice(0,cursor).map(snapshot),redo:models.slice(cursor+1).reverse().map(snapshot)},view};
 }
 
+</script>
+<script>
 function App(){
- const [verts,update]=useState(initial),[mode,choose]=useState(1),[axis,constrain]=useState(-1);
+ const [verts,setVerts]=useState(initial),[mode,choose]=useState(1),[axis,constrain]=useState(-1);
  const [faces,setFaces]=useState(openCubeFaces);
  const edges=React.useMemo(()=>meshEdges(faces),[faces]);
  const patch=missingQuad(edges.filter(edge=>edge.count===1));
@@ -113805,6 +114541,34 @@ function App(){
  const [exporting,setExporting]=useState(false),[exportResult,setExportResult]=useState(null);
  const [repairResult,setRepairResult]=useState(null);
  const [history,setHistory]=useState({undo:[],redo:[]});
+ const [cubeHistory,setCubeHistory]=useState({undo:[],redo:[]});
+ const cubeDrag=useRef(null),revisionCounter=useRef(0);
+ const [revision,setRevision]=useState(0),[savedRevision,setSavedRevision]=useState(0);
+ const dirty=revision!==savedRevision;
+ React.useEffect(()=>{
+   if(!dirty)return;
+   const warn=event=>{event.preventDefault();event.returnValue='';};
+   window.addEventListener('beforeunload',warn);
+   return ()=>window.removeEventListener('beforeunload',warn);
+ },[dirty]);
+ const allowDiscard=()=>!dirty||window.confirm('تغییرات ذخیره نشده‌اند. از آن‌ها صرف‌نظر می‌کنید؟');
+ const nextRevision=()=>++revisionCounter.current;
+ function changeCube(nextVerts,nextFaces,dragStart){
+   if(nextVerts===verts&&nextFaces===faces)return;
+   if(!dragStart||cubeDrag.current!==dragStart){
+     setCubeHistory({undo:[...cubeHistory.undo,{verts,faces,revision}],redo:[]});
+     setRevision(nextRevision());
+   }
+   cubeDrag.current=dragStart??null;
+   setVerts(nextVerts);setFaces(nextFaces);
+ }
+ function update(next,dragStart){changeCube(next,faces,dragStart)}
+ function navigateCube(from,to){
+   const step=cubeHistory[from].at(-1);
+   setCubeHistory({[from]:cubeHistory[from].slice(0,-1),[to]:[...cubeHistory[to],{verts,faces,revision}]});
+   setVerts(step.verts);setFaces(step.faces);setRevision(step.revision??nextRevision());
+   setCam(home);cubeDrag.current=null;
+ }
  const [compareBefore,setCompareBefore]=useState(false);
  const [intersectionScan,setIntersectionScan]=useState(null);
  const [scanning,setScanning]=useState(false);
@@ -113814,6 +114578,8 @@ function App(){
  const [batching,setBatching]=useState(false),[fileBatch,setFileBatch]=useState([]);
  const [command,setCommand]=useState(''),[commandStatus,setCommandStatus]=useState('');
  const [commandPlan,setCommandPlan]=useState(null);
+ const [commandQuestion,setCommandQuestion]=useState(null);
+ const runningOperation=useRef(false);
  const [usage,setUsage]=useState('');
  const [planChoice,setPlanChoice]=useState(null);
  const [holeChoice,chooseHole]=useState(null);
@@ -113821,6 +114587,7 @@ function App(){
  const [regionFaces,setRegionFaces]=useState(null),[regionPreview,setRegionPreview]=useState(null);
  const [preserveCurve,setPreserveCurve]=useState(false);
  const [budgetValue,setBudgetValue]=useState(''),[simplifying,setSimplifying]=useState(false);
+ const [preserveContacts,setPreserveContacts]=useState(false);
  const [simplifyPlan,setSimplifyPlan]=useState(null),[simplifyError,setSimplifyError]=useState('');
  const [showSimplified,setShowSimplified]=useState(false);
  const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview);
@@ -113851,7 +114618,7 @@ function App(){
  const manualIndex=holeChoice?.analysis===analysis?holeChoice?.index:undefined;
  const holeCandidate=holeOptions[manualIndex];
  const holeAssessment=holeCandidate&&analysis.quality.byVertex.get(holeCandidate.loop[0]);
- const manualPatch=holeCandidate?.large||holeCandidate?.rigChart?holeChoice.proposal:holeCandidate;
+ const manualPatch=holeCandidate&&holeChoice.proposal;
  const holeEdit=React.useMemo(()=>manualPatch?prepareGLBRepair(analysis,manualPatch):null,[analysis,manualPatch]);
  React.useEffect(()=>()=>disposeGLBRepair(holeEdit),[holeEdit]);
  const canRepair=imported?Boolean(analysis.patch)&&!analysis.duplicateCount:Boolean(patch);
@@ -113862,7 +114629,7 @@ function App(){
  const candidates=React.useMemo(()=>imported?.hingeMesh&&selectedPart!==null?
    hingeEdges(analysis,selectedPart):[],[imported?.hingeMesh,analysis,selectedPart]);
  function selectComponent(part){
-   if(simplifyPlan||compareBefore)return;
+   if(busy)return;
    if(choosingAxis)cancelAxisChoice();
    selectPart(part);
  }
@@ -113879,12 +114646,13 @@ function App(){
  function chooseAxis(edge){
    const hinge=imported.hinge;
    const spec=hinge?{part:hinge.part,start:hinge.start,end:hinge.end}:null;
-   setAxisHistory([...axisHistory,{spec,angle:angleBeforeChoice}]);
+   setAxisHistory([...axisHistory,{spec,angle:angleBeforeChoice,revision}]);
    setImported(replaceHinge(imported,selectedPart,edge));
+   setRevision(nextRevision());
    setAngleBeforeChoice(null);
  }
  function undoAxisChoice(){
-   const {spec,angle}=axisHistory.at(-1);
+   const {spec,angle,revision:previous}=axisHistory.at(-1);
    const restored=restoreHinge(imported,spec);
    if(restored.hinge){
      setHingeAngle(restored.hinge,angle);
@@ -113892,6 +114660,7 @@ function App(){
    }
    setImported(restored);
    setLidAngle(angle);
+   setRevision(previous);
    setAxisHistory(axisHistory.slice(0,-1));
  }
  function resetAxisControls(){
@@ -113909,15 +114678,22 @@ function App(){
    const files=[...e.target.files];
    const file=files.find(file=>modelExtension.test(file.name)||/\.cube$/i.test(file.name));
    e.target.value='';
-   if(!file)return;
+   if(!file||!allowDiscard())return;
    setLoading(true);setMessage('');setExportResult(null);
    try{
      const isProject=/\.cube$/i.test(file.name);
-     const {model,history:restored,view}=isProject?await loadCubeProject(file):
+     const {model,history:restored,view,builtin}=isProject?await loadCubeProject(file):
        {model:await loadModel(file,files),history:{undo:[],redo:[]}};
-     setImported(model);setRepairResult(null);setHistory(restored);
-     setUsage('');setCommandStatus('');setCommandPlan(null);
+     setImported(model??null);setRepairResult(null);setHistory(restored??{undo:[],redo:[]});
+     setVerts(builtin?.verts??initial());setFaces(builtin?.faces??openCubeFaces);
+     setCubeHistory(builtin?.history??{undo:[],redo:[]});cubeDrag.current=null;
+     const opened=nextRevision();setRevision(opened);setSavedRevision(opened);
+     setUsage('');setCommandStatus('');setCommandPlan(null);setCommandQuestion(null);
      setBudgetValue('');setSimplifyError('');resetAxisControls();
+     if(model?.hinge&&Number.isFinite(view?.lidAngle)){
+       const angle=T.MathUtils.clamp(view.lidAngle,0,90);
+       setHingeAngle(model.hinge,angle);setLidAngle(angle);
+     }
      const camera=view?.camera;
      setCam(Array.isArray(camera)&&camera.length===3&&camera.every(Number.isFinite)&&camera[2]>0?camera:home);
      if(typeof view?.grid==='boolean')setGrid(view.grid);
@@ -113927,14 +114703,14 @@ function App(){
    finally{setLoading(false)}
  }
  function applyMeshRepair(repair,replaced=null,optimized=null){
-   const previous=captureMeshRepair(imported);
+   const previous={...captureMeshRepair(imported),revision};
    let result;
    try{result=repair(imported)}
    catch(error){
      setImported(undoMeshRepair(imported,previous));
      setMessage(error.cubeMessage??'اصلاح کامل نشد. مدل به وضعیت قبل برگشت.');
      resetAxisControls();
-     return;
+     return false;
    }
    const {batchReport,...updated}=result;
    const counts=({loops,duplicateCount,degenerateFaces,conflictEdges})=>
@@ -113942,11 +114718,12 @@ function App(){
    const qualityCounts=({quality})=>({issues:quality.issues,thinFaces:quality.thinFaces});
    setRepairResult({before:counts(analysis),after:counts(updated.analysis),
      qualityBefore:qualityCounts(analysis),qualityAfter:qualityCounts(updated.analysis),replaced,optimized,batchReport});
-   if(updated.analysis!==analysis)setHistory({undo:[...history.undo,previous],redo:[]});
+   if(updated.analysis!==analysis){setHistory({undo:[...history.undo,previous],redo:[]});setRevision(nextRevision());}
    setImported(updated);
    resetAxisControls();
    setExportResult(null);
    setSimplifyError('');
+   return updated.analysis!==analysis;
  }
  function togglePlanTask(id){
    const selected=new Set(selectedTasks);
@@ -113960,15 +114737,10 @@ function App(){
    if(selectingRegion)setRegionFaces(null);
    setRegionPreview(null);
    setShowHoleAppearance(true);
-   const candidate=holeOptions[index];
-   chooseHole({analysis,index,proposal:candidate.large?largeHolePlan(analysis,candidate.loop):null});
+   selectRepairHole(index);
  }
  function applyRecommendedRepairs(){
-   try{
-     applyMeshRepair(model=>executeModelRepairPlan(model,recommendations.tasks,selectedTasks));
-   }catch{
-     setMessage('برنامهٔ اصلاح کامل نشد. مدل به وضعیت قبل برگشت.');
-   }
+   executeMeshOperation({action:'repair',method:'recommended',tasks:recommendations.tasks,selected:selectedTasks});
  }
  function toggleRegion(){
    if(choosingAxis)cancelAxisChoice();
@@ -113988,15 +114760,15 @@ function App(){
    setRegionPreview(null);
  }
  function confirmRegion(){
-   applyMeshRepair(model=>repairGLB(model,regionPreview),
-     {before:regionFaces.length,after:regionPreview.patch.length/3});
+   if(applyMeshRepair(model=>repairGLB(model,regionPreview),
+     {before:regionFaces.length,after:regionPreview.patch.length/3}))finishCommandStep(regionPreview.step);
  }
  function revertRepair(){
    navigateHistory('undo','redo','آخرین اصلاح برگشت داده شد.');
  }
  function navigateHistory(from,to,status){
-   const current=captureMeshRepair(imported);
-   setImported(undoMeshRepair(imported,history[from].at(-1)));
+   const current={...captureMeshRepair(imported),revision},step=history[from].at(-1);
+   setImported(undoMeshRepair(imported,step));setRevision(step.revision??nextRevision());
    setHistory({[from]:history[from].slice(0,-1),[to]:[...history[to],current]});
    setRepairResult({status});
    resetAxisControls();
@@ -114006,8 +114778,10 @@ function App(){
  async function saveProject(){
    setProjectSaving(true);setMessage('');
    try{
-     const blob=await encodeCubeProject(imported,history,{camera:cam.slice(0,3),grid,unit});
-     downloadBlob(blob,imported.name.replace(/\.(glb|obj|fbx)$/i,'')+'.cube');
+     const view={camera:cam.slice(0,3),grid,unit,lidAngle};
+     const blob=imported?await encodeCubeProject(imported,history,view):encodeBuiltinCube(verts,faces,cubeHistory,view);
+     downloadBlob(blob,(imported?.name.replace(/\.(glb|obj|fbx)$/i,'')??'مکعب')+'.cube');
+     setSavedRevision(revision);
    }catch(error){setMessage(error.cubeMessage??'ذخیرهٔ پروژه ممکن نشد.')}
    finally{setProjectSaving(false)}
  }
@@ -114019,15 +114793,6 @@ function App(){
    try{await repairModelBatch(files,setFileBatch)}
    finally{setBatching(false)}
  }
- async function scanIntersections(){
-   setScanning(true);
-   setIntersectionScan({progress:0});
-   try{
-     const result=await inspectMeshIntersections(analysis,progress=>setIntersectionScan({progress}));
-     setIntersectionScan({result});
-   }catch{setIntersectionScan({error:true})}
-   finally{setScanning(false)}
- }
  function selectIntersection(zone){
    const ids=zone.faces.slice(0,256);
    chooseHole(null);setRegionPreview(null);setRegionFaces(ids);selectPart(null);
@@ -114035,117 +114800,135 @@ function App(){
    for(const id of zone.faces)for(const vertex of analysis.triangles[id])box.expandByPoint(analysis.points[vertex]);
    setCam([cam[0],cam[1],1,{center:box.getCenter(new V()),scale:510/(box.getSize(new V()).length()||1)}]);
  }
- function previewIntersection(side){
-   const result=intersectionRegionPlan(imported,intersectionScan.zone.pair,side,intersectionScan.zone);
-   if(!result){
-     setIntersectionScan({...intersectionScan,planError:true});
-     setRegionPreview(null);
-     return;
+ function showRepairHole(result,step,refine=false){
+   setRegionFaces(null);setRegionPreview(null);setShowHoleAppearance(true);
+   chooseHole({analysis,index:result.index,proposal:result.proposal,refine,step});
+ }
+ function selectRepairHole(index,refine=false,step){
+   const result=runMeshCommand({action:'repair',method:'hole',index,refine},{model:imported});
+   if(result.kind==='hole')showRepairHole(result,step,refine);
+ }
+ async function executeMeshOperation(operation,{fromCommand=false,step}={}){
+   if(busy||runningOperation.current)return;
+   const {action,method}=operation;
+   runningOperation.current=true;
+   setMessage('');
+   if(action==='simplify'){
+     setSimplifying(true);setSimplifyError('');
+   }else{
+     setScanning(true);
+     if(action==='scan')setIntersectionScan({progress:0});
+     else if(intersectionScan?.result)setIntersectionScan({...intersectionScan,solidError:null});
    }
-   setIntersectionScan({...intersectionScan,planError:false});
-   setRegionFaces(result.selection);
-   setRegionPreview(result.plan);
- }
- async function prepareSolidPreview(kind){
-   setScanning(true);
-   setIntersectionScan({...intersectionScan,solidError:null});
+   function reportError(error){
+     if(fromCommand)setCommandStatus(error);
+     if(action==='scan')setIntersectionScan({error});
+     else if(action==='simplify')setSimplifyError(error);
+     else if(intersectionScan?.result&&['side','local','union','exterior','open-shell'].includes(method)){
+       setRegionPreview(null);
+       setIntersectionScan({...intersectionScan,solidError:error});
+     }else setMessage(error);
+   }
    try{
-     const result=kind==='exterior'?await previewExteriorRepair(imported,intersectionScan.result,exteriorBackend):
-       kind==='local'?await previewLocalIntersectionRepair(imported,intersectionScan.zone):
-         await previewSolidRepair(imported,intersectionScan.zone.pair,intersectionScan.result);
-     if(result.error)setIntersectionScan({...intersectionScan,solidError:result.error});
-     else{
-       setSolidPreview(result);setShowSolid(true);setRegionFaces(null);setRegionPreview(null);chooseHole(null);
+     const result=await runMeshCommand({...operation,preserveContacts,backend:exteriorBackend},
+       {model:imported,scan:intersectionScan?.result,zone:intersectionScan?.zone,selectedHole:manualIndex,
+         onProgress:progress=>setIntersectionScan({progress})});
+     switch(result.kind){
+       case 'error':reportError(result.error);break;
+       case 'report':
+         setIntersectionScan({result:result.report});
+         if(fromCommand)setCommandStatus('بررسی انجام شد · '+format(result.report.internal+result.report.betweenParts)+' جفت متقاطع');
+         finishCommandStep(step);
+         break;
+       case 'hole':
+         showRepairHole(result,step);
+         if(fromCommand)setCommandStatus(result.proposal?'وصله را در بخش «بررسی سوراخ» بازبینی و تأیید کنید.':
+           'برای این سوراخ وصلهٔ قابل اعمال پیدا نشد.');
+         break;
+       case 'region':
+         setRegionFaces(result.selection);setRegionPreview({...result.plan,step});
+         break;
+       case 'repair':
+         setSolidPreview({...result.plan,step});setShowSolid(true);
+         setRegionFaces(null);setRegionPreview(null);chooseHole(null);
+         break;
+       case 'simplification':
+         resetAxisControls();
+         if(fromCommand)setBudgetValue(String(result.plan.budget));
+         setSimplifyPlan({...result.plan,step});setShowSimplified(true);
+         break;
      }
-   }catch{
-     setIntersectionScan({...intersectionScan,solidError:'ساخت پیش‌نمایش ترمیم ممکن نشد.'});
-   }finally{setScanning(false)}
- }
- async function previewSimplification(targetBudget=budget){
-   setSimplifying(true);
-   setSimplifyError('');
-   resetAxisControls();
-   try{
-     await MeshoptSimplifier.ready;
-     if(!MeshoptSimplifier.supported)throw new Error('WebAssembly unavailable');
-     const plan=simplifyGLBPlan(imported,targetBudget);
-     if(plan.error)setSimplifyError(plan.error);
-     else{setSimplifyPlan(plan);setShowSimplified(true)}
-   }catch{
-     setSimplifyError('پیش‌نمایش کاهش مثلث برای این مدل ساخته نشد.');
-   }finally{setSimplifying(false)}
+   }catch(error){
+     reportError(error.cubeMessage??{scan:'بررسی تداخل کامل نشد.',repair:'ساخت پیش‌نمایش ترمیم ممکن نشد.',
+       simplify:'پیش‌نمایش کاهش مثلث برای این مدل ساخته نشد.'}[action]);
+   }finally{
+     runningOperation.current=false;
+     if(action==='simplify')setSimplifying(false);else setScanning(false);
+   }
  }
  function cancelSimplification(){
    for(const geometry of simplifyPlan.changes.values())geometry.dispose();
    setSimplifyPlan(null);
  }
  function commitSimplification(){
-   applyMeshRepair(model=>applySimplification(model,simplifyPlan),null,
-     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount});
+   if(applyMeshRepair(model=>applySimplification(model,simplifyPlan),null,
+     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount}))finishCommandStep(simplifyPlan.step);
    setSimplifyPlan(null);
+ }
+ function finishCommandStep(step){
+   if(step!==undefined)setCommandPlan(plan=>plan?.next===step?{...plan,next:step+1}:plan);
  }
  function runLocalCommand(event){
    event.preventDefault();
    if(busy)return;
    setCommandStatus('');
-   const plan=planMeshCommand(command);
-   const question=plan?.find(step=>step.question)?.question;
-   setCommandPlan(plan?.length>1&&!question?plan:null);
-   if(question||!plan){
-     setCommandStatus(question??'فرمان کامل شناخته نشد. هدف و تغییر موردنظر را در جمله‌های کوتاه‌تر بنویسید.');
+   const answer=commandQuestion&&clarifyMeshCommand(command,commandQuestion.plan[commandQuestion.index].action);
+   const plan=answer?commandQuestion.plan.map((step,i)=>i===commandQuestion.index?answer:step):planMeshCommand(command);
+   const index=plan?.findIndex(step=>step.question)??-1;
+   if(index>=0){
+     setCommandPlan(null);
+     setCommandQuestion({plan,index});
+     setCommandStatus(plan[index].question);
      return;
    }
+   if(!plan){
+     setCommandStatus(commandQuestion?.plan[commandQuestion.index].question??'کدام عملیات را می‌خواهید؟ نام فرمان یا مراحل آن را دقیق‌تر بنویسید.');
+     return;
+   }
+   setCommandQuestion(null);
+   setCommandPlan(plan.length>1?{steps:plan,next:0}:null);
    if(plan.length===1)executeLocalCommand(plan[0]);
  }
- function executeLocalCommand(parsed){
-   const unavailable='این فرمان در وضعیت فعلی مدل قابل اجرا نیست.';
+ function executeLocalCommand(parsed,step){
    switch(parsed?.action){
      case 'scan':
-       if(imported.hinge)setCommandStatus(unavailable);
-       else scanIntersections();
-       break;
      case 'repair':
-       if(analysis.autoPatch||analysis.duplicateCount||canClean)applyMeshRepair(autoRepairGLB);
-       else setCommandStatus('اصلاح خودکار قابل اجرا پیدا نشد.');
-       break;
-     case 'deduplicate':
-       if(analysis.duplicateCount)applyMeshRepair(removeDuplicateTriangles);
-       else setCommandStatus('مثلث تکراری پیدا نشد.');
-       break;
+     case 'simplify':
+       return executeMeshOperation(parsed,{fromCommand:true,step});
      case 'undo':
-       if(history.undo.length)revertRepair();
-       else setCommandStatus(unavailable);
+       if(!history.undo.length)return setCommandStatus(meshCommandUnavailable);
+       revertRepair();
        break;
      case 'redo':
-       if(history.redo.length)navigateHistory('redo','undo','اصلاح دوباره انجام شد.');
-       else setCommandStatus(unavailable);
+       if(!history.redo.length)return setCommandStatus(meshCommandUnavailable);
+       navigateHistory('redo','undo','اصلاح دوباره انجام شد.');
        break;
-     case 'simplify':{
-       const target=parsed.budget??Math.max(1,Math.floor(currentCount*parsed.ratio));
-       if(target>=currentCount)setCommandStatus('تعداد هدف باید از تعداد فعلی مثلث‌ها کمتر باشد.');
-       else{setBudgetValue(String(target));previewSimplification(target)}
-       break;
-     }
      case 'usage':
        setUsage(parsed.usage);
        break;
      case 'suggestUsage':
        setCommandStatus(modelUsageSuggestion(imported));
        break;
-     case 'exterior':
-       if(!intersectionScan?.result)setCommandStatus('ابتدا بررسی تداخل سطوح را اجرا کنید.');
-       else if(!canRebuildExterior(imported,intersectionScan.result))setCommandStatus(unavailable);
-       else prepareSolidPreview('exterior');
-       break;
      default:
-       setCommandStatus('فرمان شناخته نشد. یکی از عبارت‌های نمونه را وارد کنید.');
+       return setCommandStatus('فرمان شناخته نشد. یکی از عبارت‌های نمونه را وارد کنید.');
    }
+   finishCommandStep(step);
  }
  async function exportFile(){
    setExporting(true);
    setExportResult(null);
    try{
-     const validation=await downloadGLB(imported);
+     const validation=await downloadGLB(imported??builtinCubeModel(verts,faces));
      setExportResult({ok:true,text:'خروجی GLB آماده شد.',validation});
    }catch(error){
      setExportResult({ok:false,text:error.cubeMessage??'ساخت خروجی GLB انجام نشد.'});
@@ -114167,8 +114950,8 @@ function App(){
     h('input',{type:'file',id:'model-file',accept:'.glb,.obj,.fbx,.cube,.mtl,image/*',multiple:true,ref:picker,onChange:importFile,hidden:true,disabled:busy}),
     h('input',{type:'file',id:'batch-files',accept:'.glb,.obj,.fbx,.mtl,image/*',multiple:true,ref:batchPicker,onChange:processBatch,hidden:true,disabled:busy}),
     h('button',{type:'button',disabled:busy,onClick:()=>batchPicker.current.click()},'اصلاح گروهی مدل‌ها'),
-    imported&&h('button',{type:'button',disabled:busy,onClick:saveProject},projectSaving?'در حال ذخیره…':'ذخیرهٔ پروژه'),
-    imported&&h('button',{type:'button',disabled:busy,onClick:exportFile},
+    h('button',{type:'button',disabled:busy,onClick:saveProject},projectSaving?'در حال ذخیره…':'ذخیرهٔ پروژه'),
+    h('button',{type:'button',disabled:busy,onClick:exportFile},
      icon('M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5',16),exporting?'در حال ساخت خروجی…':'خروجی GLB'),
     h('button',{className:'primary',type:'button',disabled:busy,onClick:()=>picker.current.click()},
      icon('M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5',16),'وارد کردن GLB'),
@@ -114180,7 +114963,8 @@ function App(){
      h('div',null,h('h2',null,imported?'مدل واردشده':'مکعب داخلی'),
       imported&&h('div',{className:'filename',dir:'auto'},imported.name)),
      imported&&h('button',{type:'button',disabled:busy,className:'return-cube',
-      onClick:()=>{setImported(null);setRepairResult(null);setHistory({undo:[],redo:[]});resetAxisControls();setMessage('');setCam(home)}},
+      onClick:()=>{if(!allowDiscard())return;setImported(null);setRepairResult(null);setHistory({undo:[],redo:[]});
+        setSavedRevision(revision);resetAxisControls();setMessage('');setExportResult(null);setCam(home)}},
       'بازگشت به مکعب')),
     loading&&h('div',{role:'status'},'در حال باز کردن فایل…'),
     (batching||fileBatch.length>0)&&h('div',{className:'batch-result','aria-live':'polite'},
@@ -114193,18 +114977,20 @@ function App(){
             name.replace(modelExtension,'')+'-batch.glb')},'دریافت GLB'))))),
     message&&h('div',{role:'alert',className:'hole-open'},message),
     imported&&imported.validation&&h('small',{className:'glb-validation'},
-      (imported.validation.normalizedWeights?'اعتبارسنجی پس از اصلاح ورودی: ':'اعتبارسنجی ورودی GLB: ')+
+      (imported.validation.normalizedWeights||imported.validation.normalizedNormals?'اعتبارسنجی پس از اصلاح ورودی: ':'اعتبارسنجی ورودی GLB: ')+
       format(imported.validation.errors)+' خطا · '+format(imported.validation.warnings)+' هشدار'),
     imported?.validation?.normalizedWeights&&h('small',{className:'glb-validation',role:'status'},
       'نسخهٔ ورودی '+format(imported.validation.originalErrors)+' خطای وزن‌دهی داشت. در مکعب، مجموع وزن‌های '+
       format(imported.validation.normalizedWeights)+' رأس به یک رسانده شد.'),
+    imported?.validation?.normalizedNormals&&h('small',{className:'glb-validation',role:'status'},
+      'نرمال '+format(imported.validation.normalizedNormals)+' رأس در ورودی بازسازی یا نرمال شد.'),
     imported?.validation?.codes.length>0&&h('details',{className:'glb-validation'},h('summary',null,'جزئیات هشدار ورودی'),
       h('div',{dir:'ltr'},imported.validation.codes.join(' · '))),
     imported?.animations?.length>0&&h('small',{className:'glb-validation'},
       format(imported.animations.length)+' انیمیشن در فایل وجود دارد. هندسه در وضعیت اولیه بررسی می‌شود.'),
     imported?.analysis.meshes.some(owner=>owner.deformed)&&h('small',{className:'glb-validation'},
       'مدل دارای اسکلت یا تغییر شکل رأسی است. کاهش غیریکنواخت با حالت‌های نمونه‌برداری‌شدهٔ انیمیشن سنجیده می‌شود.'),
-    imported&&exportResult&&h('small',{role:exportResult.ok?'status':'alert',
+    exportResult&&h('small',{role:exportResult.ok?'status':'alert',
      className:exportResult.ok?'hole-closed':'hole-open'},exportResult.text),
     imported&&exportResult?.validation&&h('small',{className:'glb-validation'},
       'اعتبارسنجی خروجی GLB: '+format(exportResult.validation.errors)+' خطا · '+format(exportResult.validation.warnings)+' هشدار'),
@@ -114213,6 +114999,86 @@ function App(){
    h(TimingStudy,{modelName:imported?.name??null}),
    h('section',{className:imported?'mesh-report':'cube-repair','aria-labelledby':imported?'mesh-report-title':undefined},
    imported&&h('h3',{id:'mesh-report-title'},'گزارش و اصلاح مش'),
+   imported&&h('section',{className:'quality-report repair-guide','aria-labelledby':'repair-guide-title'},
+     h('h3',{id:'repair-guide-title'},'ترمیم مدل'),
+     h('ol',{className:'repair-stages'},['بررسی','پیش‌نمایش','خروجی'].map((label,i)=>{
+       const stage=solidPreview||manualPatch||regionReady?1:repairResult?.after?2:intersectionScan?.result?1:0;
+       return h('li',{key:label,'aria-current':i===stage?'step':undefined},label);
+     })),
+     h('small',null,format(analysis.boundary.length)+' لبهٔ باز'),
+     repairResult?.after&&h('button',{className:'primary',type:'button',disabled:busy,onClick:exportFile},'دریافت GLB اصلاح‌شده'),
+     h('button',{className:!intersectionScan?.result&&!repairResult?.after?'primary':undefined,type:'button',
+       disabled:busy||Boolean(imported.hinge),onClick:()=>executeMeshOperation({action:'scan'})},'بررسی تداخل سطوح'),
+     h('details',{className:'repair-diagnostics'},h('summary',null,'جزئیات کیفیت مش'),
+     h('div',{className:'quality-counts'},Object.entries(analysis.quality.counts).map(([kind,count])=>
+       h('div',{key:kind,className:'quality-'+kind},h('strong',null,format(count)),h('span',null,boundaryLabels[kind])))),
+     h('dl',null,
+       h('dt',null,'وصلهٔ ردشده در بررسی تداخل'),h('dd',null,format(analysis.collisionBlocked.size)),
+       h('dt',null,'موارد هندسی معیوب'),h('dd',null,format(analysis.quality.issues)),
+       h('dt',null,'مثلث بسیار باریک'),h('dd',null,format(analysis.quality.thinFaces)),
+       h('dt',null,'متریال با UV ناموجود'),h('dd',null,format(analysis.quality.missingUV)))),
+     intersectionScan&&h('div',{role:'status'},intersectionScan.error?intersectionScan.error:
+       intersectionScan.result?h(React.Fragment,null,
+         h('p',null,'درون یک قطعه '+format(intersectionScan.result.internal)+' · بین قطعه‌ها '+
+           format(intersectionScan.result.betweenParts)+' · هم‌صفحه '+format(intersectionScan.result.coplanar)),
+         canRebuildExterior(imported,intersectionScan.result)&&h('button',{className:'primary',type:'button',disabled:busy,
+           onClick:()=>executeMeshOperation({action:'repair',method:'exterior'})},'پیش‌نمایش بازسازی پوستهٔ بیرونی'),
+         intersectionScan.result.zoneCount>0&&h('details',null,h('summary',null,'بازبینی '+format(intersectionScan.result.zoneCount)+' ناحیهٔ تداخل'),
+           intersectionScan.result.zones.map((zone,i)=>h('button',{key:i,type:'button',disabled:busy,
+             'aria-pressed':intersectionScan.zone===zone,
+             onClick:()=>{selectIntersection(zone);setIntersectionScan({...intersectionScan,zone,solidError:null})}},
+             'ناحیه '+format(i+1)+' · '+format(zone.count)+' جفت'))),
+         intersectionScan.zone?.count===1&&redundantOverlapPlan(analysis,intersectionScan.zone.pair)&&
+           h('button',{type:'button',disabled:busy,onClick:()=>executeMeshOperation({action:'repair',method:'overlap'})},'حذف وجه پوشیده و تکراری'),
+         intersectionScan.zone&&h('div',{className:'repair-actions'},
+           h('button',{type:'button',disabled:busy,onClick:()=>executeMeshOperation({action:'repair',method:'side',side:0})},'پیش‌نمایش بازسازی سمت اول'),
+           h('button',{type:'button',disabled:busy,onClick:()=>executeMeshOperation({action:'repair',method:'side',side:1})},'پیش‌نمایش بازسازی سمت دوم'),
+           localIntersectionOwner(imported,intersectionScan.zone)&&h('button',{type:'button',disabled:busy,
+             onClick:()=>executeMeshOperation({action:'repair',method:'local'})},'پیش‌نمایش ترمیم موضعی'),
+           solidRepairInputs(imported,intersectionScan.zone.pair)&&h('button',{type:'button',disabled:busy,
+             onClick:()=>executeMeshOperation({action:'repair',method:'union'})},'پیش‌نمایش ادغام پوسته‌ها')),
+         canRebuildExterior(imported,intersectionScan.result)&&h('details',{className:'repair-diagnostics'},
+           h('summary',null,'تنظیمات بازسازی'),
+           h('label',null,'پردازندهٔ نمونه‌برداری ',
+             h('select',{value:exteriorBackend,disabled:busy,onChange:event=>setExteriorBackend(event.target.value)},
+               h('option',{value:'auto'},'خودکار (GPU در صورت پشتیبانی)'),
+               h('option',{value:'cpu'},'CPU')))),
+         canSolidifyOpenMesh(imported)&&h('button',{type:'button',disabled:busy,
+           onClick:()=>executeMeshOperation({action:'repair',method:'open-shell'})},'پیش‌نمایش ضخیم‌کردن مش باز'),
+         intersectionScan.solidError&&h('small',null,intersectionScan.solidError)):
+       'بررسی تداخل · '+format(Math.round(intersectionScan.progress*100))+'٪'),
+     holeOptions.length>0&&!analysis.duplicateCount&&h('a',{href:'#mesh-holes'},'بررسی سوراخ‌های قابل وصله')),
+   solidPreview&&h('section',{className:'quality-report'},
+     h('h3',null,solidPreview.openShell?'پیش‌نمایش ضخیم‌کردن مش باز':solidPreview.exterior?'پیش‌نمایش بازسازی پوستهٔ بیرونی':
+       solidPreview.local?'پیش‌نمایش ترمیم موضعی':solidPreview.scan?'پیش‌نمایش ادغام پوسته‌ها':'پیش‌نمایش ترمیم'),
+     h('p',{role:'status'},'مثلث '+format(currentCount)+' ← '+format(solidPreview.preview.analysis.triangleCount)+
+       ' · لبهٔ باز '+format(analysis.boundary.length)+' ← '+format(solidPreview.preview.analysis.boundary.length)),
+     solidPreview.scan&&h('p',null,'جفت‌های متقاطع: '+format(intersectionScan.result.internal+intersectionScan.result.betweenParts)+' ← '+
+       format(solidPreview.scan.internal+solidPreview.scan.betweenParts)),
+     solidPreview.local&&h('p',null,format(solidPreview.changedFaces)+' وجه جابه‌جا شد · بیشترین جابه‌جایی رأس '+format(solidPreview.displacement)+' واحد مدل'),
+     solidPreview.exterior&&h('p',null,'کل پوسته دوباره مش‌بندی می‌شود. جزئیات باریک، بازشوهای کوچک و سطوح داخلی را در نمای قبل و بعد بررسی کنید. بیشترین فاصلهٔ نمونه‌های خروجی از سطح ورودی '+format(solidPreview.errorRatio*100)+'٪ قطر مدل است.'),
+     solidPreview.stabilizationRadius>0&&h('small',null,'اتصال پوستهٔ ورودی حفظ شد. بیشترین فاصلهٔ نمونه‌های ورودی از خروجی '+
+       format(solidPreview.inputErrorRatio*100)+'٪ قطر مدل است.'),
+     solidPreview.anchored>0&&h('small',null,'سطح بخش‌های سالم با صفحه‌های مدل ورودی هم‌راستا شد.'),
+     solidPreview.openShell&&h('p',null,'مش با حاشیهٔ تقریبی '+format(solidPreview.radius)+' واحد مدل ضخیم شده است. فضای هوای متصل به بیرون حفظ می‌شود و حفره‌های محبوس پر می‌شوند. دهانه و اندازهٔ لبه‌ها را در پیش‌نمایش بررسی کنید.'),
+     solidPreview.exterior&&h('small',null,'مسیر نمونه‌برداری '+(solidPreview.backend==='gpu'?'WebGPU با بازسنجی CPU':'CPU')+
+       ' · '+format(Math.round(solidPreview.timing.samplingMs))+' میلی‌ثانیه'),
+     solidPreview.reduction&&h('p',null,format(solidPreview.denseTriangles)+' مثلث اولیه به '+
+       format(solidPreview.preview.analysis.triangleCount)+' مثلث رسید · بیشترین اختلاف نمونه‌ای با پوستهٔ پرجزئیات '+
+       format(solidPreview.reduction.surfaceRatio*100)+'٪ قطر مدل'),
+     h('div',{className:'repair-actions'},
+       h('button',{type:'button',onClick:()=>setShowSolid(!showSolid)},showSolid?'نمای قبل':'نمای بعد'),
+       h('button',{type:'button',onClick:()=>{
+         if(solidPreview.dispose)solidPreview.dispose();else solidPreview.geometry.dispose();
+         setSolidPreview(null);
+       }},solidPreview.exterior?'لغو بازسازی':!solidPreview.scan||solidPreview.local?'لغو ترمیم':'لغو ادغام'),
+       h('button',{className:'primary',type:'button',onClick:()=>{
+         if(applyMeshRepair(()=>solidPreview.preview))finishCommandStep(solidPreview.step);
+         setSolidPreview(null);
+       }},
+         solidPreview.openShell?'اعمال ضخیم‌کردن مش باز':
+           solidPreview.exterior?'اعمال بازسازی پوستهٔ بیرونی':solidPreview.local?'اعمال ترمیم موضعی':
+             solidPreview.scan?'اعمال ادغام':'تأیید ترمیم'))),
    imported&&h('details',{className:'local-commands'},
      h('summary',null,'فرمان فارسی آفلاین'),
      h('form',{onSubmit:runLocalCommand},
@@ -114222,11 +115088,13 @@ function App(){
        h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
        h('small',null,'نمونهٔ چندمرحله‌ای «تداخل مدل رو چک کن و بعد مثلث‌ها رو نصف کن»'),
        commandStatus&&h('div',{role:'status'},commandStatus)),
-     commandPlan&&h('ol',null,commandPlan.map((step,i)=>h('li',{key:i},
-       h('button',{type:'button',disabled:busy,onClick:()=>{setCommandStatus('');executeLocalCommand(step)}},
-         {scan:'بررسی تداخل',repair:'اصلاح خودکار',deduplicate:'حذف مثلث‌های تکراری',undo:'واگرد',
-           redo:'بازانجام',simplify:'پیش‌نمایش کاهش مثلث',usage:'نمایش راهنمای کاربرد',
-           suggestUsage:'پیشنهاد کاربرد مدل',exterior:'پیش‌نمایش بازسازی پوستهٔ بیرونی'}[step.action]))))),
+     commandPlan&&h('ol',null,commandPlan.steps.map((step,i)=>h('li',{key:i,
+       'aria-current':i===commandPlan.next?'step':undefined},
+       h('button',{type:'button',disabled:busy||i!==commandPlan.next,
+         onClick:()=>{setCommandStatus('');executeLocalCommand(step,i)}},meshCommandLabel(step)),
+       step.action==='simplify'&&h('small',null,step.budget?' هدف '+format(step.budget)+' مثلث':
+         ' کاهش '+format((1-step.ratio)*100)+'٪'),
+       i<commandPlan.next&&h('small',null,' انجام شد'))))),
    imported&&h('details',{className:'local-commands',open:usage?true:undefined},
      h('summary',null,'راهنمای آماده‌سازی مدل'),
      h('label',{htmlFor:'model-purpose'},'کاربرد مدل'),
@@ -114246,19 +115114,19 @@ function App(){
        'ابتدا مثلث‌های تکراری را حذف کنید.':analysis.quadPatches.length?
          'بازشوی احتمالی را در پیش‌نمایش جداگانه بررسی کنید.':'این مرز باز با تعمیر چهاررأسی سازگار نیست.')),
     h('button',{type:'button',disabled:!canRepair||busy,onClick:()=>{
-     if(imported)applyMeshRepair(repairGLB);
-     else if(patch)setFaces([...faces,patch]);
+     if(imported)executeMeshOperation({action:'repair',method:'basic-hole'});
+     else if(patch)changeCube(verts,[...faces,patch]);
     }},'بستن سوراخ')),
    imported&&h('div',{className:'duplicates'},
     h('div',{role:'status',className:analysis.duplicateCount?'duplicates-found':'hole-closed'},
      format(analysis.duplicateCount)+' مثلث تکراری'),
     h('button',{type:'button',disabled:busy||!analysis.duplicateCount,
-     onClick:()=>applyMeshRepair(removeDuplicateTriangles)},'حذف مثلث‌های تکراری'),
+     onClick:()=>executeMeshOperation({action:'repair',method:'duplicates'})},'حذف مثلث‌های تکراری'),
     analysis.overlappingCount>0&&h('small',null,format(analysis.overlappingCount)+
      ' مثلث هم‌مکان برای بررسی باقی می‌ماند.')),
    imported&&h('div',{className:'repair-actions'},
     h('button',{className:'primary',type:'button',disabled:busy||(!analysis.autoPatch&&!analysis.duplicateCount&&!canClean),
-     onClick:()=>applyMeshRepair(autoRepairGLB)},'اصلاح خودکار'),
+     onClick:()=>executeMeshOperation({action:'repair',method:'automatic'})},'اصلاح خودکار'),
     h('button',{type:'button',disabled:busy||!history.undo.length,onClick:revertRepair},
      'واگرد آخرین اصلاح'),
     h('button',{type:'button',disabled:busy||!history.redo.length,
@@ -114284,66 +115152,6 @@ function App(){
        ' مثلث به '+format(repairResult.optimized.after)+' مثلث کاهش یافت.'),
      h('div',{key:'quality'},'موارد هندسی معیوب: '+format(repairResult.qualityBefore.issues)+' ← '+format(repairResult.qualityAfter.issues)+
        ' · مثلث باریک: '+format(repairResult.qualityBefore.thinFaces)+' ← '+format(repairResult.qualityAfter.thinFaces))])),
-   imported&&h('div',{className:'quality-report'},
-     h('h3',null,'تحلیل کیفیت مدل'),
-     h('div',{className:'quality-counts'},Object.entries(analysis.quality.counts).map(([kind,count])=>
-       h('div',{key:kind,className:'quality-'+kind},h('strong',null,format(count)),h('span',null,boundaryLabels[kind])))),
-     h('dl',null,
-       h('dt',null,'لبهٔ باز'),h('dd',null,format(analysis.boundary.length)),
-       h('dt',null,'وصلهٔ ردشده در بررسی تداخل'),h('dd',null,format(analysis.collisionBlocked.size)),
-       h('dt',null,'موارد هندسی معیوب'),h('dd',null,format(analysis.quality.issues)),
-       h('dt',null,'مثلث بسیار باریک'),h('dd',null,format(analysis.quality.thinFaces)),
-       h('dt',null,'متریال با UV ناموجود'),h('dd',null,format(analysis.quality.missingUV))),
-     h('button',{type:'button',disabled:busy||Boolean(imported.hinge),onClick:scanIntersections},'بررسی تداخل سطوح'),
-     intersectionScan&&h('div',{role:'status'},intersectionScan.error?'بررسی تداخل کامل نشد.':
-       intersectionScan.result?h(React.Fragment,null,
-         h('p',null,'درون یک قطعه '+format(intersectionScan.result.internal)+' · بین قطعه‌ها '+
-           format(intersectionScan.result.betweenParts)+' · هم‌صفحه '+format(intersectionScan.result.coplanar)),
-         intersectionScan.result.zoneCount>0&&h('details',null,h('summary',null,'بازبینی '+format(intersectionScan.result.zoneCount)+' ناحیهٔ تداخل'),
-           intersectionScan.result.zones.map((zone,i)=>h('button',{key:i,type:'button',disabled:busy,
-             'aria-pressed':intersectionScan.zone===zone,
-             onClick:()=>{selectIntersection(zone);setIntersectionScan({...intersectionScan,zone,planError:false})}},
-             'ناحیه '+format(i+1)+' · '+format(zone.count)+' جفت'))),
-         intersectionScan.zone?.count===1&&redundantOverlapPlan(analysis,intersectionScan.zone.pair)&&
-           h('button',{type:'button',disabled:busy,onClick:()=>applyMeshRepair(
-             redundantOverlapPlan(analysis,intersectionScan.zone.pair))},'حذف وجه پوشیده و تکراری'),
-         intersectionScan.zone&&h('div',{className:'repair-actions'},
-           h('button',{type:'button',disabled:busy,onClick:()=>previewIntersection(0)},'پیش‌نمایش بازسازی سمت اول'),
-           h('button',{type:'button',disabled:busy,onClick:()=>previewIntersection(1)},'پیش‌نمایش بازسازی سمت دوم'),
-           localIntersectionOwner(imported,intersectionScan.zone)&&h('button',{type:'button',disabled:busy,
-             onClick:()=>prepareSolidPreview('local')},'پیش‌نمایش ترمیم موضعی'),
-           solidRepairInputs(imported,intersectionScan.zone.pair)&&h('button',{type:'button',disabled:busy,
-             onClick:()=>prepareSolidPreview()},'پیش‌نمایش ادغام پوسته‌ها')),
-         canRebuildExterior(imported,intersectionScan.result)&&h(React.Fragment,null,
-           h('label',null,'پردازندهٔ نمونه‌برداری ',
-             h('select',{value:exteriorBackend,disabled:busy,onChange:event=>setExteriorBackend(event.target.value)},
-               h('option',{value:'auto'},'خودکار (GPU در صورت پشتیبانی)'),
-               h('option',{value:'cpu'},'CPU'))),
-           h('button',{type:'button',disabled:busy,onClick:()=>prepareSolidPreview('exterior')},'پیش‌نمایش بازسازی پوستهٔ بیرونی')),
-         intersectionScan.solidError&&h('small',null,intersectionScan.solidError),
-         intersectionScan.planError&&h('small',null,'برای این سمت وصله‌ای با مرز معتبر و تغییر شکل محدود پیدا نشد.')):
-       'بررسی تداخل · '+format(Math.round(intersectionScan.progress*100))+'٪'),
-     h('small',null,'تشخیص مرزها آزمایشی است. اصلاح خودکار فقط سوراخ‌های چهاررأسیِ محتمل به خرابی را می‌بندد؛ سایر موارد را جداگانه بررسی کنید.')),
-   solidPreview&&h('section',{className:'quality-report'},
-     h('h3',null,solidPreview.exterior?'پیش‌نمایش بازسازی پوستهٔ بیرونی':
-       solidPreview.local?'پیش‌نمایش ترمیم موضعی':'پیش‌نمایش ادغام پوسته‌ها'),
-     h('p',null,'جفت‌های متقاطع: '+format(intersectionScan.result.internal+intersectionScan.result.betweenParts)+' ← '+
-       format(solidPreview.scan.internal+solidPreview.scan.betweenParts)),
-     solidPreview.local&&h('p',null,format(solidPreview.changedFaces)+' وجه جابه‌جا شد · بیشترین جابه‌جایی رأس '+format(solidPreview.displacement)+' واحد مدل'),
-     solidPreview.exterior&&h('p',null,'کل پوسته دوباره مش‌بندی می‌شود. جزئیات باریک، بازشوهای کوچک و سطوح داخلی را در نمای قبل و بعد بررسی کنید. بیشترین فاصلهٔ نمونه‌های خروجی از سطح ورودی '+format(solidPreview.errorRatio*100)+'٪ قطر مدل است.'),
-     solidPreview.exterior&&h('small',null,'مسیر نمونه‌برداری '+(solidPreview.backend==='gpu'?'WebGPU با بازسنجی CPU':'CPU')+
-       ' · '+format(Math.round(solidPreview.timing.samplingMs))+' میلی‌ثانیه'),
-     solidPreview.reduction&&h('p',null,format(solidPreview.denseTriangles)+' مثلث اولیه به '+
-       format(solidPreview.preview.analysis.triangleCount)+' مثلث رسید · بیشترین اختلاف نمونه‌ای با پوستهٔ پرجزئیات '+
-       format(solidPreview.reduction.surfaceRatio*100)+'٪ قطر مدل'),
-     h('div',{className:'repair-actions'},
-       h('button',{type:'button',onClick:()=>setShowSolid(!showSolid)},showSolid?'نمای قبل':'نمای بعد'),
-       h('button',{type:'button',onClick:()=>{
-         if(solidPreview.exterior)solidPreview.dispose();else solidPreview.geometry.dispose();
-         setSolidPreview(null);
-       }},solidPreview.exterior?'لغو بازسازی':solidPreview.local?'لغو ترمیم':'لغو ادغام'),
-       h('button',{type:'button',onClick:()=>{applyMeshRepair(()=>solidPreview.preview);setSolidPreview(null)}},
-         solidPreview.exterior?'اعمال بازسازی پوستهٔ بیرونی':solidPreview.local?'اعمال ترمیم موضعی':'اعمال ادغام'))),
    imported&&h('div',{className:'repair-plan','aria-labelledby':'repair-plan-title'},
      h('h3',{id:'repair-plan-title'},'برنامهٔ پیشنهادی اصلاح'),
      repairResult?.batchReport&&h('div',{className:'batch-result','data-repair-batch':true,role:'status'},
@@ -114367,32 +115175,31 @@ function App(){
      h('small',null,format(recommendations.protectedOpenings)+' بازشوی احتمالی محافظت می‌شود.'+
        (recommendations.unsupported?' '+format(recommendations.unsupported)+' مرز برای بررسی جداگانه باقی می‌ماند.':'')),
      h('button',{className:'primary',type:'button',disabled:busy||Boolean(imported.hinge)||!selectedTasks.size,
-       onClick:applyRecommendedRepairs},'اجرای '+format(selectedTasks.size)+' اصلاح انتخاب‌شده')),
+       onClick:applyRecommendedRepairs},'پیش‌نمایش '+format(selectedTasks.size)+' اصلاح انتخاب‌شده')),
    imported&&!analysis.duplicateCount&&holeOptions.length>0&&
-    h('div',{className:'manual-holes'},
+    h('div',{id:'mesh-holes',className:'manual-holes'},
      h('label',null,'بررسی سوراخ',
       h('select',{value:manualIndex??'',disabled:busy,onChange:e=>{
        if(cam[3])setCam(cam.slice(0,3));
        setShowHoleAppearance(true);
        if(e.target.value===''){chooseHole(null);return}
-       const index=Number(e.target.value),candidate=holeOptions[index];
-       chooseHole({analysis,index,proposal:candidate.rigChart?validateRigHole(imported,candidate):
-         candidate.large?largeHolePlan(analysis,candidate.loop):null});
+       selectRepairHole(Number(e.target.value));
       }},
        h('option',{value:''},'انتخاب سوراخ'),
        holeOptions.map(({loop},i)=>h('option',{key:i,value:i},
         'سوراخ '+format(i+1)+' · '+format(loop.length)+' رأس · '+boundaryLabels[analysis.quality.byVertex.get(loop[0])?.kind??'review'])))),
      holeAssessment&&h('small',{className:'quality-'+holeAssessment.kind},holeAssessment.reason),
      holeCandidate?.rigChart&&h('label',null,h('input',{type:'checkbox',checked:Boolean(holeChoice?.refine),disabled:busy,
-       onChange:event=>{const refine=event.target.checked;chooseHole({...holeChoice,refine,
-         proposal:validateRigHole(imported,holeCandidate,refine)})}}),'ساخت یک رأس درون وصله'),
+       onChange:event=>selectRepairHole(manualIndex,event.target.checked,holeChoice.step)}),'ساخت یک رأس درون وصله'),
      holeEdit&&h('small',{role:'status'},format(manualPatch.patch.length/3)+' مثلث پیشنهادی · '+
       (manualPatch.rigChart?'دادهٔ رأس‌های موجود · وضعیت اولیه و '+format(manualPatch.poses)+' حالت دیگر بررسی شد':
         holeEdit.textured?.seam?'بافت اطراف با حفظ درز UV':holeEdit.textured?'بافت سطح اطراف':'وصلهٔ ساده و بدون بافت')),
      (holeCandidate?.large||holeCandidate?.rigChart)&&!manualPatch&&h('small',{role:'alert',className:'hole-open'},
       'برای این مرز سطح جایگزینِ بدون تداخل پیدا نشد.'),
      h('button',{type:'button',className:manualPatch?'primary':undefined,disabled:busy||!manualPatch,
-      onClick:()=>applyMeshRepair(model=>repairGLB(model,manualPatch,holeEdit))},
+      onClick:()=>{
+        if(applyMeshRepair(model=>repairGLB(model,manualPatch,holeEdit)))finishCommandStep(holeChoice.step);
+      }},
       'بستن سوراخ انتخاب‌شده')),
    imported&&!analysis.duplicateCount&&analysis.reviewBoundaries>0&&h('small',{className:'boundary-review'},
     format(analysis.reviewBoundaries)+' مرز باز برای بررسی دستی · خط قرمز خط‌چین'),
@@ -114400,7 +115207,8 @@ function App(){
     h('div',{className:'mesh-cleanup'},
      h('div',{role:'status',className:'geometry-review'},format(analysis.degenerateFaces.length)+' مثلث بدون مساحت · '+
        format(analysis.conflictEdges.length)+' لبهٔ معیوب'),
-     h('button',{type:'button',disabled:busy||!canClean,onClick:()=>applyMeshRepair(cleanMeshGeometry)},'پاک‌سازی هندسه'),
+     h('button',{type:'button',disabled:busy||!canClean,
+       onClick:()=>executeMeshOperation({action:'repair',method:'cleanup'})},'پاک‌سازی هندسه'),
      h('small',null,canClean?'حذف وجه بدون مساحت و اصلاح جهت وجه‌های قابل تشخیص.':
        'هندسهٔ مبهم با نشان بنفش برای بررسی دستی باقی می‌ماند.'))),
    imported&&h('section',{className:'region-panel','aria-labelledby':'region-title'},
@@ -114413,7 +115221,7 @@ function App(){
      h('div',{role:'status'},format(regionFaces.length)+' وجه انتخاب شده'),
      check('حفظ انحنا',preserveCurve,value=>{setPreserveCurve(value);setRegionPreview(null)}),
      h('button',{type:'button',disabled:busy||regionFaces.length<2,
-      onClick:()=>setRegionPreview(regionRepairPlan(imported,regionFaces,preserveCurve))},'پیش‌نمایش جایگزین'),
+      onClick:()=>executeMeshOperation({action:'repair',method:'region',faces:regionFaces,preserveCurve})},'پیش‌نمایش جایگزین'),
      regionPreview?.error&&h('small',{role:'alert',className:'hole-open'},regionPreview.error),
      regionReady&&h('small',{role:'status',className:'region-preview-status'},format(regionPreview.patch.length/3)+
       ' مثلث پیشنهادی با رنگ فیروزه‌ای'),
@@ -114427,8 +115235,11 @@ function App(){
      h('span',{className:'number'},h('input',{type:'number',dir:'ltr',min:1,max:currentCount-1,step:1,
       value:budgetValue===''?budget:budgetValue,disabled:busy||Boolean(imported.hinge),
       onChange:e=>{setBudgetValue(e.target.value);setSimplifyError('')}}))),
+    !analysis.meshes.some(owner=>owner.deformed)&&h('label',null,
+     h('input',{type:'checkbox',checked:preserveContacts,disabled:busy||Boolean(imported.hinge),
+       onChange:e=>{setPreserveContacts(e.target.checked);setSimplifyError('')}}),'جلوگیری از تداخل تازه در کاهش مثلث'),
     !simplifyPlan&&h('button',{type:'button',disabled:busy||Boolean(imported.hinge)||
-     !Number.isInteger(budget)||budget<1||budget>=currentCount,onClick:()=>previewSimplification()},
+     !Number.isInteger(budget)||budget<1||budget>=currentCount,onClick:()=>executeMeshOperation({action:'simplify',budget})},
      simplifying?'در حال ساخت پیش‌نمایش…':'پیش‌نمایش کاهش مثلث'),
     simplifyError&&h('small',{role:'alert',className:'hole-open'},simplifyError),
     simplifyPlan&&h(React.Fragment,null,
@@ -114442,6 +115253,13 @@ function App(){
       h('button',{type:'button',onClick:cancelSimplification},'لغو پیش‌نمایش')))),
    imported&&h('section',null,
     h('h3',null,format(analysis.components.length)+' قطعه'),
+    analysis.components.length>128?h('form',{className:'part-search',onSubmit:event=>{
+      event.preventDefault();const index=Number(event.currentTarget.elements.part.value)-1;
+      if(Number.isInteger(index)&&analysis.components[index])selectComponent(index);
+    }},
+      h('label',null,'شمارهٔ قطعه',h('input',{name:'part',type:'number',min:1,max:analysis.components.length,required:true})),
+      h('button',{type:'submit',disabled:busy||selectingRegion},'انتخاب'),
+      selectedPart!==null&&h('small',{role:'status'},'قطعهٔ '+format(selectedPart+1)+' · '+format(analysis.components[selectedPart].length)+' مثلث')):
     h('ul',{className:'parts'},analysis.components.map((part,i)=>
      h('li',{key:i},h('button',{type:'button','aria-pressed':selectedPart===i,disabled:selectingRegion||Boolean(simplifyPlan),
       onClick:()=>selectComponent(selectedPart===i?null:i)},
@@ -114462,6 +115280,7 @@ function App(){
       const angle=e.target.valueAsNumber;
       setHingeAngle(imported.hinge,angle);
       setLidAngle(angle);
+      if(angle!==lidAngle)setRevision(nextRevision());
      }}),
     h('div',{className:'hinge-axis'},'خط فیروزه‌ای محور لولا را نشان می‌دهد.'),
     !choosingAxis&&h('div',{role:'status',className:'collision-status '+(contacts.length?'hole-open':'hole-closed')},
@@ -114474,7 +115293,9 @@ function App(){
    h('label',{className:'units'},'واحد',h('select',{value:unit,onChange:e=>{setEdit(null);setUnit(e.target.value)}},...Object.keys(units).map(name=>h('option',{key:name},name)))),
    ...['عرض','ارتفاع','عمق'].map((name,i)=>h('label',{className:'field',key:name},h('b',{style:{color:colors[i]}},axes[i]),name,
     h('span',{className:'number'},h('input',{type:'number',min:.001*factor,max:100*factor,step:'any','aria-label':name,value:edit?.i===i?edit.value:+(dims[i]*factor).toFixed(5),onFocus:e=>e.target.select(),onChange:e=>change(i,e.target.value),onBlur:()=>setEdit(null),onKeyDown:e=>{if(e.key==='Enter')e.target.blur()}}),h('small',{dir:'ltr'},symbol[unit])))),
-   check('حفظ تناسب در تغییر اندازه',locked,setLocked),h('button',{className:'reset',onClick:()=>{update(initial());setFaces(openCubeFaces);setCam(home);setLocked(false);setEdit(null)}},icon('M3 4V10H9 M3 10A9 9 0 1 1 4 17'),'بازنشانی مکعب'))),
+   check('حفظ تناسب در تغییر اندازه',locked,setLocked),h('button',{className:'reset',onClick:()=>{changeCube(initial(),openCubeFaces);setCam(home);setLocked(false);setEdit(null)}},icon('M3 4V10H9 M3 10A9 9 0 1 1 4 17'),'بازنشانی مکعب'),
+   h('button',{disabled:busy||!cubeHistory.undo.length,onClick:()=>navigateCube('undo','redo')},'واگرد آخرین اصلاح'),
+   h('button',{disabled:busy||!cubeHistory.redo.length,onClick:()=>navigateCube('redo','undo')},'بازانجام اصلاح'))),
    h('section',null,h('h3',null,'نمایش'),check('شبکه زمین',grid,setGrid),!imported&&check('اندازه‌ها',measure,setMeasure))),
    h('article',{className:'viewport','aria-labelledby':'viewport-title'},
     h('div',{className:'viewport-bar'},
@@ -114488,15 +115309,21 @@ function App(){
       h('button',{type:'button',onClick:focusHole},'نمای نزدیک')),
      h('button',{type:'button',onClick:()=>setCam(home)},
       icon('M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',16),'نمای اولیه')),
+    h(CubeErrorBoundary,{key:imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
     imported?h(GLBView,{key:viewModel.root.uuid,model:viewModel,cam,setCam,grid,selectedPart,
-    selectPart:selectComponent,axisEdges:choosingAxis&&!compareBefore?candidates:[],chooseAxis,contacts:compareBefore?[]:contacts,
+    selectPart:selectComponent,axisEdges:choosingAxis&&!busy?candidates:[],chooseAxis,contacts:compareBefore?[]:contacts,
     manualPatch:selectingRegion||compareBefore?null:manualPatch,holeAppearance:showHoleAppearance&&!selectingRegion&&!compareBefore?holeEdit:null,
     regionFaces:compareBefore?null:regionFaces,regionPreview:regionReady&&!compareBefore?regionPreview:null,
-    selectFace:toggleRegionFace,comparing:Boolean(simplifyPlan||compareBefore)}):
-    h(View,{key:mode,verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,setDims,locked,unit}),
+    selectFace:toggleRegionFace,comparing:Boolean(simplifyPlan||solidPreview||compareBefore)}):
+    h(View,{key:mode,verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,setDims,locked,unit})),
     h('footer',null,h('span',null,imported?format(viewModel.analysis.points.length)+' رأس هندسی':'۸ رأس'),
      !imported&&h('span',null,format(faces.length)+' وجه'),
      h('span',null,format(imported?viewModel.analysis.triangleCount:faces.length*2)+' مثلث')))));
 }
-ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+class CubeErrorBoundary extends React.Component{
+ constructor(props){super(props);this.state={failed:false}}
+ static getDerivedStateFromError(){return {failed:true}}
+ render(){return this.state.failed?h('p',{role:'alert'},this.props.message):this.props.children}
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(CubeErrorBoundary,{message:'مکعب با خطای نمایش روبه‌رو شد. برای شروع دوباره صفحه را بازخوانی کنید.'},h(App)));
 </script></html>

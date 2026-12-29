@@ -98,7 +98,7 @@ function hasDeformation(mesh){
 
 function analyzeGLB(root) {
  root.updateMatrixWorld(true);
- const points=[], positions=new Map(), edges=new Map(), meshes=[], triangles=[], parents=[];
+ const points=[], positions=new Map(), edges=new Map(), meshes=[], triangles=[], parents=[], reflections=[];
  const duplicateFaces=new Set(), overlappingFaces=new Map(), degenerateFaces=[];
  const occupied=new Set();
  let duplicateCount=0, overlappingCount=0;
@@ -133,20 +133,21 @@ function analyzeGLB(root) {
    }
    const duplicateOffsets=new Set(), degenerateOffsets=new Set(), coincident=new Map();
    const attributes=[...Object.values(geometry.attributes),...Object.values(geometry.morphAttributes).flat()];
-   const deformed=hasDeformation(mesh);
+   const deformed=hasDeformation(mesh),mirrored=mesh.matrixWorld.determinant()<0;
    const materialSlots=new Int32Array(count/3);
    if(Array.isArray(mesh.material)){
      materialSlots.fill(-1);
      geometry.groups.forEach(({start,count,materialIndex})=>
        materialSlots.fill(materialIndex,start/3,(start+count)/3));
    }
-   meshes.push({mesh,localIndices,firstTriangle:triangles.length,duplicateOffsets,degenerateOffsets,deformed});
+   meshes.push({mesh,localIndices,firstTriangle:triangles.length,duplicateOffsets,degenerateOffsets,deformed,mirrored});
    for(let i=0;i<count;i+=3){
      const triangle=triangles.length;
      const corners=[i,i+1,i+2].map(j=>index?index.getX(j):j);
      const face=corners.map(j=>welded[j]);
      const [a,b,c]=face;
      triangles.push(face);
+     reflections.push(mirrored);
      parents.push(triangle);
      if(a===b||b===c||c===a||
         points[b].clone().sub(points[a]).cross(points[c].clone().sub(points[a])).lengthSq()===0){
@@ -181,7 +182,7 @@ function analyzeGLB(root) {
          overlappingFaces.set(key,face);
        }else occupied.add(key);
      }
-     for(const [from,to] of [[a,b],[b,c],[c,a]]){
+     for(const [from,to] of mirrored?[[b,a],[c,b],[a,c]]:[[a,b],[b,c],[c,a]]){
        const key=edgeKey(from,to);
        const edge=edges.get(key);
        if(!edge)edges.set(key,{a:from,b:to,count:1,forward:1,reverse:0,triangle});
@@ -303,7 +304,7 @@ function analyzeGLB(root) {
    const count=mesh.geometry.index?.count??mesh.geometry.getAttribute('position').count;
    return total+(degenerateOffsets.size*3<count?degenerateOffsets.size:0);
  },0);
- analysis.windingFaces=consistentWindingFaces(analysis).filter(id=>!meshOwnerOfTriangle(meshes,id).deformed);
+ analysis.windingFaces=consistentWindingFaces(analysis,reflections).filter(id=>!meshOwnerOfTriangle(meshes,id).deformed);
  analysis.quality=assessMeshQuality(analysis,boundaryLoops);
  const eligible=quadPatches.find(candidate=>analysis.quality.byVertex.get(candidate.loop[0])?.kind!=='opening');
  analysis.patch=eligible?.patch??null;
@@ -339,7 +340,7 @@ function capAttachment(patch,points,meshes){
  return null;
 }
 
-function consistentWindingFaces({triangles,triangleComponents,conflictEdges,duplicateCount,overlappingCount,degenerateFaces}){
+function consistentWindingFaces({triangles,triangleComponents,conflictEdges,duplicateCount,overlappingCount,degenerateFaces},reflections=[]){
  if(!conflictEdges.length||duplicateCount||overlappingCount||degenerateFaces.length)return [];
  const targets=new Set(conflictEdges.map(edge=>triangleComponents[edge.triangle]));
  const components=new Map([...targets].map(id=>[id,{edges:new Map(),faces:[]} ]));
@@ -350,7 +351,7 @@ function consistentWindingFaces({triangles,triangleComponents,conflictEdges,dupl
    for(let i=0;i<3;i++){
      const a=face[i],b=face[(i+1)%3],key=edgeKey(a,b);
      if(!component.edges.has(key))component.edges.set(key,[]);
-     component.edges.get(key).push({face:id,forward:a<b});
+     component.edges.get(key).push({face:id,forward:(a<b)!==Boolean(reflections[id])});
    }
  }
  const repairs=[];
@@ -396,6 +397,18 @@ function geometryWithoutTriangles(previous,removed,flipped=new Set()){
    const start=offsets[group.start/3],end=offsets[(group.start+group.count)/3];
    if(end>start)geometry.addGroup(start,end-start,group.materialIndex);
  }
+ if(flipped.size){
+   const touched=new Set();
+   for(const offset of flipped)for(let i=0;i<3;i++)touched.add(oldIndex?oldIndex.getX(offset+i):offset+i);
+   geometry.computeVertexNormals();
+   const normal=geometry.attributes.normal,original=previous.attributes.normal;
+   if(original)for(let i=0;i<normal.count;i++)if(!touched.has(i))
+     normal.setXYZ(i,original.getX(i),original.getY(i),original.getZ(i));
+   if(previous.hasAttribute('tangent')){
+     geometry.deleteAttribute('tangent');
+     if(geometry.hasAttribute('uv'))geometry.computeTangents();
+   }
+ }
  return geometry;
 }
 
@@ -421,13 +434,13 @@ function rewriteMeshFaces(model,changes){
  return {...model,analysis:updated,hingeMesh,hinge};
 }
 
-function cleanMeshGeometry(model){
+function cleanMeshGeometry(model,orient=true){
  if(model.analysis.removableDegenerate)model=rewriteMeshFaces(model,({mesh,degenerateOffsets})=>{
    const count=mesh.geometry.index?.count??mesh.geometry.getAttribute('position').count;
    return {removed:degenerateOffsets.size*3<count?degenerateOffsets:new Set()};
  });
  const {analysis}=model;
- if(!analysis.windingFaces.length)return model;
+ if(!orient||!analysis.windingFaces.length)return model;
  const edits=new Map(analysis.meshes.map(owner=>[owner,new Set()]));
  for(const id of analysis.windingFaces){
    const owner=meshOwnerOfTriangle(analysis.meshes,id);
@@ -458,16 +471,21 @@ function capChart(points,indices){
  return {normal,uv};
 }
 
-function appendCapVertices(geometry,sourceIds,triangles,chart){
+function appendCapVertices(geometry,parts){
  const position=geometry.getAttribute('position'), firstNew=position.count;
- const local=sourceIds.map(i=>new V().fromBufferAttribute(position,i));
- const {normal,uv}=chart?{uv:chart}:capChart(local,triangles);
- const curvedNormals=chart&&surfaceNormals(local,triangles);
+ const vertices=[],indices=[];
+ for(const {sourceIds,triangles,chart} of parts){
+   const local=sourceIds.map(i=>new V().fromBufferAttribute(position,i));
+   const {normal,uv}=chart?{uv:chart}:capChart(local,triangles);
+   const curvedNormals=chart&&surfaceNormals(local,triangles);
+   for(const i of triangles)indices.push(firstNew+vertices.length+i);
+   sourceIds.forEach((id,i)=>vertices.push({id,uv:uv[i],direction:curvedNormals?.[i]??normal}));
+ }
  for(const [name,attribute] of Object.entries(geometry.attributes)){
    const {count,itemSize,normalized}=attribute;
    const interleaved=attribute.isInterleavedBufferAttribute;
    const source=interleaved?attribute.data.array:attribute.array;
-   const data=new source.constructor((count+sourceIds.length)*itemSize);
+   const data=new source.constructor((count+vertices.length)*itemSize);
    const stride=interleaved?attribute.data.stride:itemSize;
    const offset=interleaved?attribute.offset:0;
    function copy(target,vertex){
@@ -478,18 +496,15 @@ function appendCapVertices(geometry,sourceIds,triangles,chart){
      for(let i=0;i<count;i++)copy(i,i);
    }else data.set(source);
    const expanded=new T.BufferAttribute(data,itemSize,normalized);
-   sourceIds.forEach((id,i)=>{
+   vertices.forEach(({id,uv,direction},i)=>{
      const target=count+i;
      copy(target,id);
-     if(/^uv\d*$/.test(name))expanded.setXY(target,...uv[i]);
-     if(name==='normal'){
-       const direction=curvedNormals?curvedNormals[i]:normal;
-       expanded.setXYZ(target,direction.x,direction.y,direction.z);
-     }
+     if(/^uv\d*$/.test(name))expanded.setXY(target,...uv);
+     if(name==='normal')expanded.setXYZ(target,direction.x,direction.y,direction.z);
    });
    geometry.setAttribute(name,expanded);
  }
- return triangles.map(i=>firstNew+i);
+ return indices;
 }
 
 function surfaceNormals(points,indices){
@@ -628,7 +643,7 @@ function holeUVContinues(uv,rim,patch,neighbors){
 
 function prepareGLBRepair(analysis,repair){
  const {patch,attachment,removed}=repair;
- const textured=repair.rigChart??(removed?repair.regionChart:texturedHolePatch(analysis,patch));
+ const textured=repair.untextured?null:repair.rigChart??(removed?repair.regionChart:texturedHolePatch(analysis,patch));
  const {owner}=textured?.owner?textured:attachment;
  if(owner){
    const {mesh,localIndices}=owner;
@@ -643,7 +658,8 @@ function prepareGLBRepair(analysis,repair){
      throw new Error('Could not reproduce the validated rig patch');
    }
    if(textured){
-     const {group,indices:cap}=textured;
+     const {group}=textured;
+     const cap=owner.mirrored&&!removed?reverseTriangleIndices(textured.indices):textured.indices;
      const destination=removed&&group?geometry.groups.find(item=>item.materialIndex===group.materialIndex&&
        item.start===group.start-[...removed].filter(offset=>offset<group.start).length*3):group;
      const start=group?.start??0;
@@ -655,13 +671,15 @@ function prepareGLBRepair(analysis,repair){
      }
      if(group&&!destination)geometry.addGroup(end,cap.length,group.materialIndex);
    }else{
-     const source=patch.map(id=>localIndices.get(id));
-     const corners=[...new Set(source)];
      // Separate cap corners preserve the original UVs when the patch needs its own chart.
-     const cap=removed||geometry.hasAttribute('uv')?
-       appendCapVertices(geometry,corners,source.map(id=>corners.indexOf(id)),
-         repair.uv&&[...new Set(patch)].map(id=>repair.uv.get(id))):source;
-     indices.push(...cap);
+     const parts=(repair.parts??[patch]).map(part=>{
+       const source=part.map(id=>localIndices.get(id)),corners=[...new Set(source)];
+       const order=owner.mirrored&&!removed?reverseTriangleIndices(source):source;
+       return {sourceIds:corners,triangles:order.map(id=>corners.indexOf(id)),order,
+         chart:repair.uv&&[...new Set(part)].map(id=>repair.uv.get(id))};
+     });
+     const cap=removed||geometry.hasAttribute('uv')?appendCapVertices(geometry,parts):parts.flatMap(part=>part.order);
+     for(const id of cap)indices.push(id);
      const materials=Array.isArray(mesh.material)?mesh.material:[mesh.material];
      if(!Array.isArray(mesh.material)){
        geometry.clearGroups();
@@ -678,10 +696,14 @@ function prepareGLBRepair(analysis,repair){
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(local.flatMap(point=>point.toArray()),3));
  geometry.setAttribute('uv',new T.Float32BufferAttribute(capChart(local,indices).uv.flat(),2));
- geometry.setIndex(indices);
+ geometry.setIndex(parent.matrixWorld.determinant()<0?reverseTriangleIndices(indices):indices);
  geometry.computeVertexNormals();
  const material=capMaterial(parent.material);
  return {parent,mesh:new T.Mesh(geometry,material),geometry,material,ownedMaterial:material};
+}
+
+function reverseTriangleIndices(indices){
+ return Array.from(indices,(_,i)=>indices[i%3===0?i:i%3===1?i+1:i-1]);
 }
 
 function drawGLBRepair({mesh,parent,geometry,material},draw){
@@ -723,8 +745,77 @@ function repairGLB(model,repair=model.analysis,prepared=prepareGLBRepair(model.a
 function autoRepairGLB(model){
  if(model.analysis.duplicateCount)model=removeDuplicateTriangles(model);
  model=cleanMeshGeometry(model);
- while(model.analysis.autoPatch)model=repairGLB(model,model.analysis.autoPatch);
+ while(model.analysis.autoPatch){
+   const {analysis}=model;
+   const candidates=analysis.quadPatches.filter(candidate=>analysis.quality.byVertex.get(candidate.loop[0])?.kind==='defect');
+   const result=repairIndependentHoles(model,candidates);
+   model=result.applied.size?result.model:repairGLB(model,analysis.autoPatch);
+ }
  return model;
+}
+
+function repairIndependentHoles(model,candidates){
+ const {analysis}=model, groups=new Map(), capped=[], prepared=[],applied=new Set();
+ for(const candidate of candidates){
+   if(capped.length&&regionIntersectsModel(candidate.patch,candidate.loop,analysis.points,capped.slice(),new Set()))continue;
+   const textured=texturedHolePatch(analysis,candidate.patch);
+   const owner=textured?.owner??candidate.attachment.owner;
+   const batch=owner&&groups.get(owner);
+   if(batch&&Boolean(batch.textured)!==Boolean(textured))continue;
+   if(owner){
+     if(!batch)groups.set(owner,textured?{textured:[]}:{parts:[],attachment:candidate.attachment,untextured:true});
+     if(textured)groups.get(owner).textured.push(textured);
+     else groups.get(owner).parts.push(candidate.patch);
+   }else{
+     prepared.push(prepareGLBRepair(analysis,candidate));
+   }
+   for(let i=0;i<candidate.patch.length;i+=3)capped.push(candidate.patch.slice(i,i+3));
+   applied.add(candidate);
+ }
+ for(const [owner,group] of groups)prepared.push(group.textured?
+   prepareTexturedCaps(owner,group.textured):prepareGLBRepair(analysis,group));
+ if(!prepared.length)return {model,applied};
+ const replaced=new Set();
+ for(const edit of prepared){
+   if(edit.parent)edit.parent.add(edit.mesh);
+   else{
+     replaced.add(edit.mesh.geometry);
+     edit.mesh.geometry=edit.geometry;
+     edit.mesh.material=edit.material;
+   }
+ }
+ for(const {mesh} of analysis.meshes)replaced.delete(mesh.geometry);
+ for(const geometry of replaced)geometry.dispose();
+ return {model:{...model,analysis:analyzeGLB(model.root)},applied};
+}
+
+function prepareTexturedCaps({mesh,mirrored},caps){
+ const geometry=mesh.geometry.clone(),index=geometry.index,count=index?.count??geometry.attributes.position.count;
+ const groups=new Map();
+ for(const {group,indices} of caps){
+   const start=group?.start??0;
+   if(!groups.has(start))groups.set(start,[]);
+   for(const id of mirrored?reverseTriangleIndices(indices):indices)groups.get(start).push(id);
+ }
+ const indices=[];
+ function append(start,count){
+   for(let i=start;i<start+count;i++)indices.push(index?index.getX(i):i);
+   for(const id of groups.get(start)??[])indices.push(id);
+ }
+ if(!Array.isArray(mesh.material))append(0,count);
+ else{
+   let cursor=0;
+   geometry.clearGroups();
+   for(const {start,count,materialIndex} of mesh.geometry.groups.slice().sort((a,b)=>a.start-b.start)){
+     for(;cursor<start;cursor++)indices.push(index?index.getX(cursor):cursor);
+     const offset=indices.length;
+     append(start,count);cursor=start+count;
+     geometry.addGroup(offset,indices.length-offset,materialIndex);
+   }
+   for(;cursor<count;cursor++)indices.push(index?index.getX(cursor):cursor);
+ }
+ geometry.setIndex(indices);
+ return {mesh,geometry,material:mesh.material};
 }
 
 function captureMeshRepair(model){
@@ -856,15 +947,18 @@ async function loadGLB(file,withHinge=true) {
    throw fileError('این مدل بیش از چهار وزن استخوان برای هر رأس دارد.');
  if(json.animations?.length&&json.scenes?.length>1)
    throw fileError('حفظ انیمیشن در فایل چندصحنه‌ای فعلاً پشتیبانی نمی‌شود.');
- let validation;
+ let validation,normalError;
  try{validation=await validateGLB(data,file.name)}
  catch(error){
-   if(error.validation?.codes.join()!=='ACCESSOR_WEIGHTS_NON_NORMALIZED')throw error;
-   const corrected=normalizeGLBSkinWeights(data,metadata);
-   if(!corrected)throw error;
-   validation={...(await validateGLB(corrected.data,file.name)),normalizedWeights:corrected.vertices,
-     originalErrors:error.validation.numErrors};
-   data=corrected.data;
+   const report=error.validation;
+   if(report?.codes.join()==='ACCESSOR_WEIGHTS_NON_NORMALIZED'){
+     const corrected=normalizeGLBSkinWeights(data,metadata);
+     if(!corrected)throw error;
+     validation={...(await validateGLB(corrected.data,file.name)),normalizedWeights:corrected.vertices,
+       originalErrors:report.numErrors};
+     data=corrected.data;
+   }else if(repairableNormalValidation(report,json))normalError=error;
+   else throw error;
  }
  const loader=new GLTFLoader();
  const {scene:loaded,animations,parser}=await loader.parseAsync(data,'');
@@ -874,7 +968,13 @@ async function loadGLB(file,withHinge=true) {
  root.name=loaded.name;
  root.userData=loaded.userData;
  if(loaded.children.length)root.add(...loaded.children.slice());
- return {...createImportedModel(file.name,root,animations,validation,withHinge),copyright:json.asset.copyright};
+ const model={...createImportedModel(file.name,root,animations,validation,withHinge),copyright:json.asset.copyright};
+ if(normalError){
+   const normalizedNormals=repairImportedNormals(root);
+   if(!normalizedNormals)throw normalError;
+   model.validation={...(await encodeGLB(model)).validation,normalizedNormals,originalErrors:normalError.validation.numErrors};
+ }
+ return model;
 }
 
 function createImportedModel(name,root,animations=[],validation=null,withHinge=true){
@@ -964,6 +1064,20 @@ function PartHighlight({model,part}) {
  return null;
 }
 
+function boundaryPaths(analysis,project){
+ const projected=new Map(),segments=[[],[]];
+ const at=id=>{
+   if(!projected.has(id))projected.set(id,project(analysis.points[id]).map(value=>value.toFixed(2)).join(','));
+   return projected.get(id);
+ };
+ for(const {a,b} of analysis.boundary){
+   const dashed=!analysis.duplicateCount&&!analysis.repairableBoundary.has(a);
+   segments[Number(dashed)].push('M'+at(a)+'L'+at(b));
+ }
+ return segments.map((list,i)=>list.length>0&&h('path',{key:i,d:list.join(''),fill:'none',stroke:'#ff5364',
+   strokeWidth:4.5,strokeDasharray:i?'6 4':undefined,'data-boundary':true,pointerEvents:'none'}));
+}
+
 function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,chooseAxis,contacts,
   manualPatch,holeAppearance,regionFaces,regionPreview,selectFace,comparing}) {
  const drag=useRef(null),[failed,fail]=useState(false);
@@ -1042,7 +1156,7 @@ function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,choose
      regionPolygon(regionPreview.patch.slice(i*3,i*3+3),'preview'+i,true)):
      regionFaces?.map(id=>regionPolygon(analysis.triangles[id],'selected'+id,false)),
    !comparing&&!holeAppearance&&h(React.Fragment,null,
-   analysis.boundary.map(({a,b})=>line(project(analysis.points[a]),project(analysis.points[b]),
+   analysis.boundary.length>512?boundaryPaths(analysis,project):analysis.boundary.map(({a,b})=>line(project(analysis.points[a]),project(analysis.points[b]),
      '#ff5364',4.5,a+','+b,{'data-boundary':true,pointerEvents:'none',
        strokeDasharray:analysis.repairableBoundary.has(a)||analysis.duplicateCount?undefined:'6 4'})),
      Array.from(analysis.duplicateFaces,ids=>h('polygon',{key:'duplicate'+ids.join(','),

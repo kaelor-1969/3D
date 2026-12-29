@@ -1,5 +1,5 @@
 const path=require('node:path'),url=require('node:url');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 (async()=>{const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 try{const page=await browser.newPage({offline:true});
 await page.goto(url.pathToFileURL(path.resolve('outputs/Cube.html')).href);

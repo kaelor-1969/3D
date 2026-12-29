@@ -21,11 +21,52 @@ async function validateGLB(data,name){
  if(numErrors){
    const codes=[...new Set(messages.filter(message=>message.severity===0).map(message=>message.code))];
    const error=fileError('اعتبارسنجی GLB: '+format(numErrors)+' خطا · '+codes.slice(0,3).join('، '));
-   error.validation={numErrors,codes};
+   error.validation={numErrors,codes,issues:messages.filter(message=>message.severity===0)};
    throw error;
  }
  return {errors:numErrors,warnings:numWarnings,
    codes:[...new Set(messages.filter(message=>message.severity===1).map(message=>message.code))]};
+}
+
+function repairImportedNormals(root){
+ let corrected=0;
+ const n=new V();
+ root.traverse(mesh=>{
+   const geometry=mesh.isMesh&&mesh.geometry,normal=geometry?.attributes?.normal;
+   if(!normal)return;
+   let replacement;
+   for(let i=0;i<normal.count;i++){
+     n.fromBufferAttribute(normal,i);
+     const length=n.length();
+     if(!Number.isFinite(length)||Math.abs(length-1)<1e-5)continue;
+     if(length>1e-12)n.divideScalar(length);
+     else{
+       if(!replacement){const source=geometry.clone();source.computeVertexNormals();replacement=source.attributes.normal;source.dispose();}
+       n.fromBufferAttribute(replacement,i);
+       if(!n.lengthSq())n.set(0,0,1);
+     }
+     normal.setXYZ(i,n.x,n.y,n.z);corrected++;
+   }
+ });
+ return corrected;
+}
+
+function repairableNormalValidation(report,json){
+ if(!report?.codes.includes('ACCESSOR_VECTOR3_NON_UNIT'))return false;
+ const normal=new Set(),other=new Set();
+ for(const mesh of json.meshes??[])for(const primitive of mesh.primitives){
+   for(const [name,id] of Object.entries(primitive.attributes)) (name==='NORMAL'?normal:other).add(id);
+   for(const target of primitive.targets??[])for(const id of Object.values(target))other.add(id);
+   other.add(primitive.indices);
+ }
+ for(const {samplers} of json.animations??[])for(const {input,output} of samplers)other.add(input).add(output);
+ for(const skin of json.skins??[])other.add(skin.inverseBindMatrices);
+ return report.issues.every(({code,pointer})=>{
+   if(code==='ACCESSOR_VECTOR3_NON_UNIT'&&/^\/meshes\/\d+\/primitives\/\d+\/attributes\/NORMAL$/.test(pointer))return true;
+   const id=Number(pointer?.match(/^\/accessors\/(\d+)(?:\/|$)/)?.[1]);
+   return ['ACCESSOR_MIN_MISMATCH','ACCESSOR_MAX_MISMATCH','ACCESSOR_ELEMENT_OUT_OF_MIN_BOUND',
+     'ACCESSOR_ELEMENT_OUT_OF_MAX_BOUND'].includes(code)&&normal.has(id)&&!other.has(id);
+ });
 }
 
 function normalizeGLBSkinWeights(data,{json,binaryStart}){

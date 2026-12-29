@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {readFileSync,writeFileSync}=require('node:fs');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 
 function embeddedImages(path){
  const glb=readFileSync(path),length=glb.readUInt32LE(12);

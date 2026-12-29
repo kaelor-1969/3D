@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {readFile,writeFile}=require('node:fs/promises');
 const {join,resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 
 const files=['Train-damaged','Train-Editor','Train-Blender'];
 

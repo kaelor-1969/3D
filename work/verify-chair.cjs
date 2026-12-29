@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
@@ -14,10 +14,14 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    await page.goto(pathToFileURL(resolve('outputs/Cube.html')).href);
    assert.equal(await page.evaluate(()=>navigator.onLine),false);
    await page.evaluate(()=>{
-     const analyze=analyzeGLB;
-     analyzeGLB=root=>{
-       const result=analyze(root),geometry=result.meshes[0].mesh.geometry;
-       window.chairSnapshot={
+     const draw=GLBView;
+     GLBView=props=>{
+       window.chairModel=props.model;
+       return h(draw,props);
+     };
+     window.readChairSnapshot=()=>{
+       const result=window.chairModel.analysis,geometry=result.meshes[0].mesh.geometry;
+       return {
          attributes:Object.fromEntries(Object.entries(geometry.attributes).map(([name,attr])=>
            [name,Array.from(attr.array)])),
          indices:Array.from(geometry.index.array),
@@ -38,7 +42,6 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
            }));
          })
        };
-       return result;
      };
    });
    const duplicateStatus=page.locator('.duplicates [role=status]');
@@ -47,13 +50,14 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    const patch=page.getByRole('button',{name:'بستن سوراخ',exact:true});
    const auto=page.getByRole('button',{name:'اصلاح خودکار'});
    const undo=page.getByRole('button',{name:'واگرد آخرین اصلاح',exact:true});
+   const confirm=page.getByRole('button',{name:'تأیید ترمیم',exact:true});
    async function open(name,directory='outputs'){
      const selection=page.waitForEvent('filechooser');
      await page.getByRole('button',{name:'وارد کردن GLB'}).click();
      await (await selection).setFiles(resolve(directory,name));
      await page.getByText(name,{exact:true}).waitFor();
    }
-   const snapshot=()=>page.evaluate(()=>window.chairSnapshot);
+   const snapshot=()=>page.evaluate(()=>window.readChairSnapshot());
    const screenshot=()=>page.locator('canvas').screenshot();
    await open('Chair-closed.glb');
    assert.equal(await duplicateStatus.innerText(),'۰ مثلث تکراری');
@@ -67,19 +71,23 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    assert.equal(await patch.isDisabled(),true);
    const before=await snapshot();
    await remove.click();
+   await confirm.click();
    await undo.click();
    assert.equal(await duplicateStatus.innerText(),'۲ مثلث تکراری');
    assert.deepEqual(await snapshot(),before);
    await remove.click();
+   await confirm.click();
    assert.equal(await duplicateStatus.innerText(),'۰ مثلث تکراری');
    assert.equal(await loopStatus.innerText(),'۱ حلقهٔ باز');
    const afterDuplicates=await snapshot();
    assert.equal(await patch.isDisabled(),true);
+   await page.getByText('جزئیات کیفیت مش',{exact:true}).click();
    assert.match(await page.locator('.quality-report').innerText(),/وصلهٔ ردشده در بررسی تداخل\s*۱/);
    await undo.click();
    assert.equal(await loopStatus.innerText(),'۱ حلقهٔ باز');
    assert.deepEqual(await snapshot(),before);
    await auto.click();
+   await confirm.click();
    await page.getByText('قبل از اصلاح: ۱ حلقهٔ باز، ۲ مثلث تکراری',{exact:true}).waitFor();
    await page.getByText('بعد از اصلاح: ۱ حلقهٔ باز، ۰ مثلث تکراری',{exact:true}).waitFor();
    assert.equal(await loopStatus.innerText(),'۱ حلقهٔ باز');
@@ -92,6 +100,7 @@ const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runt
    assert.deepEqual(await snapshot(),before);
    assert.equal(await undo.isDisabled(),true);
    await auto.click();
+   await confirm.click();
    assert.equal(await patch.isDisabled(),true);
    const after=await snapshot();
    assert.deepEqual(after,afterDuplicates);

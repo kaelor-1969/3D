@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {readFile,writeFile}=require('node:fs/promises');
 const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 
 (async()=>{
  const robot=resolve(process.argv[2]??'work/RobotExpressive.glb');

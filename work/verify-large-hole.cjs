@@ -3,7 +3,7 @@ const {resolve}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {writeFileSync}=require('node:fs');
 const {createInterface}=require('node:readline');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});

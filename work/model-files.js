@@ -24,21 +24,29 @@ function parseLocalMeshCommand(input){
    return {question:'مدل برای کدام کاربرد آماده شود؟ یک کاربرد را مشخص کنید.'};
  }
  const commands=new Map([
-   ['بررسی تداخل','scan'],['تحلیل تداخل','scan'],
-   ['اصلاح خودکار','repair'],['حذف مثلث های تکراری','deduplicate'],
+   ['بررسی تداخل','scan'],['بررسی تداخل سطوح','scan'],['تحلیل تداخل','scan'],
    ['واگرد','undo'],['بازانجام','redo'],['یک مرحله برگرد','undo'],['برگرد به مرحله قبل','undo'],
-   ['اصلاح قبلی رو برگردون','undo'],['دوباره انجام بده','redo'],['رفع خودکار ایرادها','repair'],
+   ['اصلاح قبلی رو برگردون','undo'],['دوباره انجام بده','redo'],
    ['بررسی خودتقاطع','scan'],['تداخل ها رو نشون بده','scan']
  ]);
  if(commands.has(command))return {action:commands.get(command)};
- if(/^(?:پیش نمایش بازسازی پوسته بیرونی|پوسته بیرونی(?: را| رو)? بازسازی کن)$/.test(command))
-   return {action:'exterior'};
+ const repair=command.replace(/^پیش نمایش /,'');
+ if(/^(?:اصلاح خودکار|ترمیم خودکار|رفع خودکار ایرادها)$/.test(repair))return {action:'repair',method:'automatic'};
+ if(repair==='پاک سازی هندسه')return {action:'repair',method:'cleanup'};
+ if(/^(?:بازسازی پوسته بیرونی|پوسته بیرونی(?: را| رو)? بازسازی کن)$/.test(repair))return {action:'repair',method:'exterior'};
+ if(repair==='ترمیم موضعی')return {action:'repair',method:'local'};
+ if(repair==='ادغام پوسته ها')return {action:'repair',method:'union'};
+ if(repair==='ضخیم کردن مش باز')return {action:'repair',method:'open-shell'};
+ if(/^(?:بستن|ترمیم) سوراخ انتخاب شده$/.test(repair))return {action:'repair',method:'hole'};
+ const hole=repair.match(/^(?:بستن|ترمیم) سوراخ ([1-9][0-9]*)$/)?.[1];
+ if(hole&&Number.isSafeInteger(Number(hole)))return {action:'repair',method:'hole',index:Number(hole)-1};
  if(/^(?:این )?(?:مدل (?:برای چه کاری مناسبه|به چه کاری می ?خوره)|کاربرد مدل (?:چیه|چیست)|کاربرد مدل رو پیشنهاد بده)$/.test(command))
    return {action:'suggestUsage'};
  if(/^(?:(?:خود ?تقاطع(?: ها)?|تداخل(?: ها| سطوح| مدل| های مش)?) (?:را |رو )?(?:پیدا کن|بررسی کن|چک کن|نشان بده|نشون بده)|(?:مش|مدل) (?:را |رو )?از نظر (?:تداخل|خود ?تقاطع) (?:بررسی|چک) کن)$/.test(command))
    return {action:'scan'};
- if(/^(?:(?:مثلث های|وجه های|سطح های) تکراری|تکراری ها)(?: را| رو)? (?:حذف کن|پاک کن|بردار)$/.test(command))return {action:'deduplicate'};
- const budget=command.match(/^(?:کاهش(?: تعداد)?(?: مثلث ها)? به ([0-9٬,]+) مثلث|(?:تعداد )?مثلث ها(?: را| رو)? (?:به|تا) ([0-9٬,]+)(?: مثلث)? (?:برسان|کم کن|کاهش بده))$/);
+ if(repair==='حذف مثلث های تکراری'||/^(?:(?:مثلث های|وجه های|سطح های) تکراری|تکراری ها)(?: را| رو)? (?:حذف کن|پاک کن|بردار)$/.test(repair))
+   return {action:'repair',method:'duplicates'};
+ const budget=repair.match(/^(?:کاهش(?: تعداد)?(?: مثلث(?: ها)?)? به ([0-9٬,]+) مثلث|(?:تعداد )?مثلث ها(?: را| رو)? (?:به|تا) ([0-9٬,]+)(?: مثلث)? (?:برسان|کم کن|کاهش بده))$/);
  if(budget){
    const count=Number((budget[1]??budget[2]).replace(/[٬,]/g,''));
    if(Number.isSafeInteger(count)&&count>0)return {action:'simplify',budget:count};
@@ -47,10 +55,10 @@ function parseLocalMeshCommand(input){
    return {action:'simplify',ratio:.5};
  const percentage=command.match(/^(?:(?:مدل|مش|مثلث ها|تعداد مثلث ها)(?: را| رو)? )?([0-9]{1,2})\s*(?:درصد|[%٪]) (?:سبک(?: تر)? کن|کم کن|کاهش بده)$/)?.[1];
  if(percentage&&Number(percentage)>0)return {action:'simplify',ratio:1-Number(percentage)/100};
- if(/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(command))
-   return {question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟'};
- if(/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(command))
-   return {question:'کدام ناحیه باید اصلاح شود؟ برای انتخاب ناحیه، ابتدا تداخل‌ها یا مرزهای باز را بررسی کنید.'};
+ if(repair==='کاهش مثلث'||/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(repair))
+   return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟'};
+ if(/^(?:ترمیم|بستن سوراخ|ترمیم سوراخ)$/.test(repair)||/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(repair))
+   return {action:'repair',question:'کدام ناحیه باید اصلاح شود؟ شمارهٔ سوراخ یا روش ترمیم را مشخص کنید.'};
  return null;
 }
 
@@ -65,6 +73,29 @@ function planMeshCommand(input){
    return parsed?[parsed]:stage.split(/\s+و\s+/).map(parseLocalMeshCommand);
  });
  return plan.length>1&&plan.length<=8&&plan.every(Boolean)?plan:null;
+}
+
+function clarifyMeshCommand(input,action){
+ const answer=normalizeMeshCommand(input);
+ const parsed=parseLocalMeshCommand(answer);
+ if(parsed?.action===action&&!parsed.question)return parsed;
+ if(action==='simplify'){
+   if(/^[0-9]{1,2}\s*(?:درصد|[%٪])$/.test(answer))return parseLocalMeshCommand(answer+' کم کن');
+   if(/^[0-9٬,]+ مثلث$/.test(answer))return parseLocalMeshCommand('کاهش به '+answer);
+ }
+ if(action==='repair'&&/^سوراخ [1-9][0-9]*$/.test(answer))return parseLocalMeshCommand('ترمیم '+answer);
+ return null;
+}
+
+function meshCommandLabel(step){
+ if(step.action==='repair')return {
+   automatic:'پیش‌نمایش اصلاح خودکار',duplicates:'پیش‌نمایش حذف مثلث‌های تکراری',cleanup:'پیش‌نمایش پاک‌سازی هندسه',
+   hole:step.index===undefined?'پیش‌نمایش ترمیم سوراخ انتخاب‌شده':'پیش‌نمایش ترمیم سوراخ '+format(step.index+1),
+   local:'پیش‌نمایش ترمیم موضعی',union:'پیش‌نمایش ادغام پوسته‌ها',
+   exterior:'پیش‌نمایش بازسازی پوستهٔ بیرونی','open-shell':'پیش‌نمایش ضخیم‌کردن مش باز'
+ }[step.method];
+ return {scan:'بررسی تداخل',simplify:'پیش‌نمایش کاهش مثلث',undo:'واگرد',redo:'بازانجام',
+   usage:'نمایش راهنمای کاربرد',suggestUsage:'پیشنهاد کاربرد مدل'}[step.action];
 }
 
 function modelUsageAdvice(model,usage){
@@ -227,7 +258,7 @@ async function repairModelBatch(files,onResult){
    let result;
    try{
      const input=await loadModel(file,files);
-     const output=autoRepairGLB(input);
+     const output=await repairInWorker(input)??autoRepairGLB(input);
      const {binary,validation}=await encodeGLB(output);
      result={name:file.name,binary,validation,before:input.analysis.triangleCount,
        after:output.analysis.triangleCount,openBefore:input.analysis.loops,openAfter:output.analysis.loops};

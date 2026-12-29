@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {chromium}=require('C:/Users/ASUS/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const {chromium}=require('./browser-test.cjs');
 const {pathToFileURL}=require('node:url');
 const {resolve}=require('node:path');
 (async()=>{
@@ -40,6 +40,7 @@ const {resolve}=require('node:path');
   await page.getByText('AnimatedBox.glb',{exact:true}).waitFor();
   await page.getByText(/۲ انیمیشن در فایل/).waitFor();
   await button('بستن سوراخ').click();
+  await button('تأیید ترمیم').click();
   const pending=page.waitForEvent('download');await button('خروجی GLB').click();
   const file=await pending;
   const output=resolve('work','AnimatedBox-preserved.glb');

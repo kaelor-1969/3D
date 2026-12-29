@@ -135,7 +135,7 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
      const k=Math.max(.001/Math.min(...old),Math.min(100/Math.max(...old),1+(a*a+b*b>1e-10?(dx*a+dy*b)/(d.scale*(a*a+b*b)):-dy/160)));
      next=resized(d.start,old.map((n,i)=>locked?n*k:Math.max(.001,Math.min(100,n+2*Math.sign(handle.getComponent(i))*delta.getComponent(i)))));
    }else next=d.start.map((p,i)=>d.ids.includes(i)?p.clone().add(delta):p);
-   if(size(next).every(n=>n>=.000999999&&n<=100.000001))update(next);
+   if(size(next).every(n=>n>=.000999999&&n<=100.000001))update(next,d.start);
  }
  const line=([x1,y1],[x2,y2],stroke,strokeWidth=1,props={})=>h('line',{x1,y1,x2,y2,stroke,strokeWidth,...props});
  const gridLines=[],step=2**Math.round(Math.log2(52/scale));
@@ -174,7 +174,7 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
    svg({tabIndex:0,'aria-label':'نمای سه‌بعدی مکعب',style:{cursor:hover.length||active?'move':'grab'},
     onPointerDown:start,onPointerMove:move,onPointerLeave:()=>over([]),onPointerUp:stop,onPointerCancel:stop,onLostPointerCapture:stop,
     onWheel:e=>!drag.current&&setCam([angle,tilt,Math.min(2.5,Math.max(.4,zoom*Math.exp(-e.deltaY*.001))),frame]),
-    onKeyDown:e=>{if(e.key.startsWith('Arrow')&&!drag.current){e.preventDefault();setCam([angle+((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*.12,Math.max(-1.48,Math.min(1.48,tilt+((e.key==='ArrowDown')-(e.key==='ArrowUp'))*.08)),zoom])}}},
+    onKeyDown:e=>{if(e.key.startsWith('Arrow')&&!drag.current){e.preventDefault();setCam([angle+((e.key==='ArrowRight')-(e.key==='ArrowLeft'))*.12,Math.max(-1.48,Math.min(1.48,tilt+((e.key==='ArrowDown')-(e.key==='ArrowUp'))*.08)),zoom,frame])}}},
     ...(fallback?triangles.map(({ids,fill})=>h('polygon',{points:ids.map(i=>pts[i]).join(' '),fill,stroke:fill})):[]),
     mode===3&&highlight.length===4&&h('polygon',{points:highlight.map(i=>pts[i]).join(' '),fill:'#ffae145c'}),
     ...targets.map(({a,b,count})=>{

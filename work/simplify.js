@@ -165,13 +165,14 @@ function matchingGeometricEdges(before,after,name){
  return original.size===actual.size&&[...original].every(key=>actual.has(key));
 }
 
-function simplifyGLBPlan(model,budget,attempt=0){
+function simplifyGLBPlan(model,budget,attempt=0,protectedPoints=[]){
  const analysis=model.analysis;
  if(model.hinge)return {error:'کاهش مثلث برای مدل در حالت لولای فعال در دسترس نیست.'};
  if(analysis.duplicateCount||analysis.overlappingCount||analysis.degenerateFaces.length)
    return {error:'پیش از کاهش مثلث، وجه‌های تکراری، هم‌پوشان یا بدون مساحت را بررسی کنید.'};
- const fixedPoints=new Set(analysis.conflictEdges.flatMap(({a,b})=>
-   [analysis.points[a],analysis.points[b]].map(point=>point.toArray().join(','))));
+ const fixedPoints=new Set(protectedPoints);
+ for(const {a,b} of analysis.conflictEdges)
+   for(const id of [a,b])fixedPoints.add(analysis.points[id].toArray().join(','));
  const meshParts=new Map(analysis.meshes.map(({mesh})=>[mesh,simplificationParts(mesh,fixedPoints,Boolean(model.animations?.length))]));
  if([...meshParts.values()].some(parts=>!parts))return {error:'گروه‌بندی متریال یا داده‌های تغییر شکل این مدل پشتیبانی نمی‌شود.'};
  const parts=[...meshParts.values()].flat();
@@ -220,13 +221,52 @@ function simplifyGLBPlan(model,budget,attempt=0){
    if(!poseCheck.ok){
      for(const geometry of changes.values())geometry.dispose();
      const conservative=Math.ceil((analysis.triangleCount+Math.max(budget,updated.triangleCount))/2);
-     if(attempt<3&&conservative<analysis.triangleCount)return simplifyGLBPlan(model,conservative,attempt+1);
+     if(attempt<3&&conservative<analysis.triangleCount)return simplifyGLBPlan(model,conservative,attempt+1,protectedPoints);
      return {error:'کاهش مثلث در حالت‌های آزموده‌شدهٔ انیمیشن از حد مجاز تغییر سطح عبور کرد.'};
    }
  }
  const scene=new T.Scene();
  scene.add(root,...model.scene.children.filter(child=>child.isLight).map(light=>light.clone()));
  return {changes,budget,poseCheck,preview:{...model,root,scene,analysis:updated,hingeMesh:null}};
+}
+
+async function previewProtectedSimplification(model,budget){
+ const protectedPoints=new Set(),originalPairs=new Set();
+ function trackedFaces({points,triangles}){
+   const keys=points.map(point=>point.toArray().join(','));
+   const cache=new Map();
+   const faceKey=id=>{
+     if(!cache.has(id))cache.set(id,triangles[id].map(vertex=>keys[vertex]).sort().join('|'));
+     return cache.get(id);
+   };
+   return {
+     pair:(a,b)=>[faceKey(a),faceKey(b)].sort().join(' / '),
+     protect:id=>triangles[id].forEach(vertex=>protectedPoints.add(keys[vertex]))
+   };
+ }
+ const source=trackedFaces(model.analysis);
+ await inspectMeshIntersections(model.analysis,undefined,Infinity,(a,b)=>{
+   originalPairs.add(source.pair(a,b));
+   source.protect(a);
+   source.protect(b);
+ });
+ for(let pass=0;pass<3;pass++){
+   const plan=simplifyGLBPlan(model,budget,0,protectedPoints);
+   if(plan.error)return plan;
+   const target=trackedFaces(plan.preview.analysis);
+   let introduced=0;
+   const previous=protectedPoints.size;
+   await inspectMeshIntersections(plan.preview.analysis,undefined,Infinity,(a,b)=>{
+     if(originalPairs.has(target.pair(a,b)))return;
+     introduced++;
+     target.protect(a);
+     target.protect(b);
+   });
+   if(!introduced)return plan;
+   for(const geometry of plan.changes.values())geometry.dispose();
+   if(protectedPoints.size===previous)break;
+ }
+ return {error:'با این بودجه کاهشِ بدون تداخل تازه پیدا نشد.'};
 }
 
 function verifySimplifiedPoses(before,after,animations,meshIds){
