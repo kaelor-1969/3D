@@ -133,40 +133,41 @@ report.json تعداد مثلث، بیشترین اختلاف مشاهده‌ش�
  return {archive:fflate.zipSync(files,{level:3}),reports};
 }
 
-function ReferenceGameDelivery({model,build,onAccept,onCancel}){
+function ReferenceGameDelivery({model,build,onAccept,onCancel,disabled=false,onPreparing}){
  const [near,setNear]=React.useState('12000'),[far,setFar]=React.useState('5000');
  const [working,setWorking]=React.useState(false),[status,setStatus]=React.useState('');
  const [delivery,setDelivery]=React.useState(null),[error,setError]=React.useState('');
  async function prepare(){
+   if(disabled||working)return;
    const budgets=[Number(near),Number(far)];
    setDelivery(null);setError('');
    if(!budgets.every(value=>Number.isSafeInteger(value)&&value>=12)||budgets[0]<=budgets[1]){
      setError('بودجهٔ نزدیک و دور را به صورت عدد صحیح وارد کنید. بودجهٔ نزدیک باید بزرگ‌تر باشد.');return;
    }
-   setWorking(true);setStatus('در حال بررسی پوستهٔ اصلی…');
+   setWorking(true);onPreparing(true);setStatus('در حال بررسی پوستهٔ اصلی…');
    try{setDelivery(await prepareReferenceGameAsset(model,build,budgets,setStatus))}
    catch(error){setError(error.message||'آماده‌سازی بسته انجام نشد.')}
-   finally{setWorking(false);setStatus('')}
+   finally{setWorking(false);onPreparing(false);setStatus('')}
  }
  function budgetInput(label,value,update){
-   return h('label',null,label,h('input',{type:'number',min:12,step:1,dir:'ltr',value,disabled:working,
+   return h('label',null,label,h('input',{type:'number',min:12,step:1,dir:'ltr',value,disabled:disabled||working,
      onChange:event=>{update(event.target.value);setDelivery(null);setError('')}}));
  }
  return h(React.Fragment,null,
-   h('div',{className:'repair-actions'},
+   onAccept&&h('div',{className:'repair-actions'},
      h('button',{className:'primary',type:'button',disabled:working,onClick:onAccept},'تأیید حجم دورخط'),
      h('button',{type:'button',disabled:working,onClick:onCancel},'لغو حجم دورخط')),
    h('details',{className:'reference-game'},
      h('summary',null,'بستهٔ مدل ثابت برای Godot'),
      h('small',null,'دو مدل با بودجهٔ متفاوت برای فاصلهٔ نزدیک و دور، همراه صحنه و برخورد جعبه‌ای.'),
      budgetInput('بودجهٔ مدل نزدیک',near,setNear),budgetInput('بودجهٔ مدل دور',far,setFar),
-     h('button',{type:'button',onClick:prepare,disabled:working},'بررسی بودجهٔ بازی'),
+     h('button',{type:'button',onClick:prepare,disabled:disabled||working},'بررسی بودجهٔ بازی'),
      status&&h('small',{role:'status'},status),
      error&&h('small',{role:'alert'},error),
      delivery&&h(React.Fragment,null,
        h('ul',{role:'status'},delivery.reports.map((report,i)=>h('li',{key:report.file},
          (i===0?'نزدیک، ':'دور، ')+format(report.triangles)+' مثلث · اختلاف نمونهٔ سطح '+
            format(report.sampledDistance*100)+'٪ از قطر مدل'))),
-       h('button',{type:'button',className:'primary',onClick:()=>
+       h('button',{type:'button',className:'primary',disabled,onClick:()=>
          downloadBlob(new Blob([delivery.archive],{type:'application/zip'}),'Cube-Godot-Asset.zip')},'دانلود بستهٔ Godot'))));
 }

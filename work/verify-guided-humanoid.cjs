@@ -59,12 +59,24 @@ async function run(){
    const bounds=await diagram.boundingBox();
    await diagram.click({position:{x:bounds.width*.8,y:bounds.height*.31}});
    await rig.getByRole('slider',{name:/پهنای گذار وزن مفصل/}).fill('32');
+   await rig.getByRole('button',{name:'پیش‌نمایش خم آرنج و زانو',exact:true}).click();
+   const viewport=page.getByRole('article',{name:'پیش‌نمایش خم آرنج و زانو'});
+   const surface=viewport.locator('canvas');
+   const bent=await surface.screenshot();
+   const amount=rig.getByRole('slider',{name:/میزان خم‌شدن/});
+   await amount.fill('0');
+   const straight=await surface.screenshot();
+   assert.equal(bent.equals(straight),false);
+   assert.equal(await viewport.getByRole('alert').count(),0);
+   await amount.fill('100');
    const pending=page.waitForEvent('download');
    await rig.getByRole('button',{name:'دانلود GLB اسکلت‌دار'}).click();
    const delivery=await pending;
    const path=resolve(output,'GuidedHumanoid.glb');
    await delivery.saveAs(path);
    assert.equal(await delivery.failure(),null);
+   await rig.getByRole('button',{name:'بستن پیش‌نمایش خم‌شدن'}).click();
+   await page.getByRole('heading',{name:'نمای سه‌بعدی',exact:true}).waitFor();
    const report=await page.evaluate(async({source,output})=>{
      const load=(bytes,name)=>loadGLB(new File([bytes],name),false);
      const original=await load(Uint8Array.from(source),'source.glb');

@@ -95,7 +95,7 @@ function prepareMeshRepairCommand(command,model,scan,zone,selectedHole){
    case 'union':
      if(!zone)return meshCommandError('کدام ناحیه ترمیم شود؟ پس از بررسی تداخل، یک ناحیه را انتخاب کنید.');
      return meshSolidCandidate(command.method==='local'?previewLocalIntersectionRepair(model,zone):
-       previewSolidRepair(model,zone.pair,scan));
+       previewSolidRepair(model,zone.pair,scan),model);
    case 'open-shell':
      if(!scan)return meshCommandError('ابتدا بررسی تداخل سطوح را اجرا کنید.');
      return canSolidifyOpenMesh(model)?meshSolidCandidate(previewOpenShell(model)):meshCommandError(meshCommandUnavailable);
@@ -104,9 +104,19 @@ function prepareMeshRepairCommand(command,model,scan,zone,selectedHole){
  }
 }
 
-async function meshSolidCandidate(candidate){
+async function meshSolidCandidate(candidate,source){
  const plan=await candidate;
- return plan.error?meshCommandError(plan.error):{kind:'repair',plan};
+ if(plan.error)return meshCommandError(plan.error);
+ if(source){
+   const diameter=source.box.getSize(new V()).length();
+   const coverage=await exteriorCoverage(source.analysis,plan.preview.analysis,diameter);
+   if(!coverage.valid){
+     if(plan.dispose)plan.dispose();else plan.geometry?.dispose();
+     return meshCommandError('این پیش‌نمایش کنار گذاشته شد چون سطح در یک نما شکاف یا عقب‌رفتگی تازه پیدا کرد.');
+   }
+   return {kind:'repair',plan:{...plan,coverage}};
+ }
+ return {kind:'repair',plan};
 }
 
 async function repairInWorker(model,command){

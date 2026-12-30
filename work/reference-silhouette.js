@@ -183,10 +183,9 @@ function createReferenceSilhouette([width,height,depth],frontView,rightView,roun
    {project:p=>right.pixel(.5-p.z/depth,p.y/height),points:model.analysis.points,triangles:model.analysis.triangles}]};
 }
 
-function ReferenceSilhouetteForm({busy,preview,model,onPreview,onCancel,onAccept}){
+function ReferenceSilhouetteForm({busy,preview,delivery,onPreview,onCancel,onAccept,onPreparing}){
  const [front,setFront]=React.useState({points:[]}),[right,setRight]=React.useState({points:[]});
  const [error,setError]=React.useState(''),[overlay,setOverlay]=React.useState(true);
- const [parameters,setParameters]=React.useState(null);
  const disabled=busy||Boolean(preview);
  function submit(event){
    event.preventDefault();
@@ -199,9 +198,8 @@ function ReferenceSilhouetteForm({busy,preview,model,onPreview,onCancel,onAccept
    setError('');
    const round=values.get('shape')==='round';
    try{
-     const result=createReferenceSilhouette(sizes,front,right,round);
-     setParameters({sizes,round});
-     onPreview(result);
+     const build=level=>createReferenceSilhouette(sizes,front,right,round,level);
+     onPreview({...build(48),build});
    }
    catch(error){setError(error.message||'پیش‌نمایش ساخته نشد.')}
  }
@@ -219,8 +217,8 @@ function ReferenceSilhouetteForm({busy,preview,model,onPreview,onCancel,onAccept
      error&&h('p',{role:'alert'},error),
      preview?h(React.Fragment,null,
        h('label',null,h('input',{type:'checkbox',checked:overlay,onChange:e=>setOverlay(e.target.checked)}),'نمایش حجم روی هر عکس'),
-       h('small',{role:'status'},'پیش‌نمایش آماده است. سطح‌های بدون پوشش عکس متریال خنثی دارند.'),
-       h(ReferenceGameDelivery,{model,onAccept,onCancel,build:level=>
-         createReferenceSilhouette(parameters.sizes,front,right,parameters.round,level)})):
-       h('button',{type:'submit',disabled:disabled||!front.image||!right.image},'پیش‌نمایش حجم دورخط')));
+       h('small',{role:'status'},'پیش‌نمایش آماده است. بستهٔ Godot بعد از تأیید هم در همین بخش در دسترس است.')):
+       h('button',{type:'submit',disabled:disabled||!front.image||!right.image},'پیش‌نمایش حجم دورخط')),
+   delivery&&h(ReferenceGameDelivery,{key:delivery.model.root.uuid,model:delivery.model,build:delivery.build,
+     disabled:!preview&&busy,onPreparing,onAccept:preview?onAccept:null,onCancel:preview?onCancel:null}));
 }

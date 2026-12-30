@@ -102,12 +102,14 @@ function createGuidedHumanoid(model,landmarks,falloff=.27){
  return {...createImportedModel('GuidedHumanoid.glb',root,[clip],null,false),copyright:model.copyright};
 }
 
-function HumanoidRigForm({model,busy}){
+function HumanoidRigForm({model,busy,onPosePreview}){
  const [landmarks,setLandmarks]=React.useState(defaultHumanoidLandmarks);
  const [selected,setSelected]=React.useState(0),[working,setWorking]=React.useState(false);
  const [falloff,setFalloff]=React.useState(27);
  const [expanded,setExpanded]=React.useState(false);
  const [message,setMessage]=React.useState(null);
+ const [previewOpen,setPreviewOpen]=React.useState(false),[bend,setBend]=React.useState(100);
+ const [draft,setDraft]=React.useState(null);
  const eligible=canGuideHumanoid(model),disabled=busy||working;
  const compare=React.useMemo(()=>{
    if(!eligible||!expanded)return [];
@@ -116,6 +118,34 @@ function HumanoidRigForm({model,busy}){
      .05+.9*(p[axis]-min[axis])/size[axis],.95-.9*(p.y-min.y)/size.y
    ]}));
  },[model,eligible,expanded]);
+ React.useEffect(()=>{
+   if(!previewOpen)return;
+   let posed;
+   try{
+     posed=createGuidedHumanoid(model,landmarks,falloff/100);
+     const mixer=new T.AnimationMixer(posed.root);
+     mixer.clipAction(posed.animations[0]).play();
+     setDraft({model:posed,mixer});
+     setMessage(null);
+   }catch(error){
+     setDraft(null);onPosePreview(null);
+     setMessage({ok:false,text:error.message??'پیش‌نمایش خم‌شدن ساخته نشد.'});
+   }
+   return ()=>{
+     if(posed)posed.analysis.meshes[0].mesh.geometry.dispose();
+   };
+ },[previewOpen,model,landmarks,falloff,onPosePreview]);
+ React.useEffect(()=>{
+   if(!draft||!previewOpen)return;
+   const {model:posed,mixer}=draft;
+   mixer.setTime(.6*bend/100);
+   posed.root.updateMatrixWorld(true);
+   posed.analysis.meshes[0].mesh.skeleton.update();
+   onPosePreview({model:posed});
+ },[draft,previewOpen,bend,onPosePreview]);
+ function closePreview(){
+   setPreviewOpen(false);setDraft(null);onPosePreview(null);
+ }
  function choose(view,event){
    if(disabled)return;
    const rect=event.currentTarget.getBoundingClientRect();
@@ -139,7 +169,11 @@ function HumanoidRigForm({model,busy}){
      setWorking(false);
    }
  }
- return h('details',{className:'reference-box humanoid-rig',onToggle:event=>setExpanded(event.currentTarget.open)},
+ return h('details',{className:'reference-box humanoid-rig',onToggle:event=>{
+   const open=event.currentTarget.open;
+   setExpanded(open);
+   if(!open&&previewOpen)closePreview();
+ }},
    h('summary',null,'اسکلت اولیهٔ انسان‌نما'),
    eligible?h(React.Fragment,null,
      h('small',null,'برای یک مش متقارن در حالت T. جلوی بدن رو به +Z و ارتفاع در راستای +Y باشد. نقاط یک سمت را مشخص کنید تا سمت دیگر قرینه شود.'),
@@ -158,6 +192,12 @@ function HumanoidRigForm({model,busy}){
        h('input',{type:'range',min:10,max:40,value:falloff,disabled,onChange:event=>{
          setFalloff(event.target.valueAsNumber);setMessage(null);
        }})),
+     previewOpen?h(React.Fragment,null,
+       h('label',null,'میزان خم‌شدن · '+format(bend)+'٪',
+         h('input',{type:'range',min:0,max:100,step:1,value:bend,disabled:disabled||!draft,
+           onChange:event=>setBend(event.target.valueAsNumber)})),
+       h('button',{type:'button',onClick:closePreview},'بستن پیش‌نمایش خم‌شدن')):
+       h('button',{type:'button',disabled,onClick:()=>{setBend(100);setPreviewOpen(true)}},'پیش‌نمایش خم آرنج و زانو'),
      h('div',{className:'repair-actions'},
        h('button',{type:'button',disabled,onClick:()=>{setLandmarks(defaultHumanoidLandmarks());setMessage(null)}},'بازنشانی نقاط'),
        h('button',{type:'button',className:'primary',disabled,onClick:download},working?'در حال ساخت…':'دانلود GLB اسکلت‌دار')),

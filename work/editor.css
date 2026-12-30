@@ -88,6 +88,7 @@ canvas{pointer-events:none}
  padding:4px 10px;border:1px solid #54546180;border-radius:7px;background:#141419ca;
  text-align:center;font-size:11px;color:#d4d4de;pointer-events:none;direction:rtl;
 }
+.tool-help{margin:5px 0 9px;color:#c0c2cc;font-size:12px;line-height:1.65}
 footer{
  display:flex;align-items:center;gap:13px;min-height:37px;padding:4px 15px;
  border-top:1px solid var(--line);color:var(--muted);font-size:12px;

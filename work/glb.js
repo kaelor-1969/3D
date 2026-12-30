@@ -992,9 +992,7 @@ async function loadGLB(file,withHinge=true) {
 function createImportedModel(name,root,animations=[],validation=null,withHinge=true){
  const analysis=analyzeGLB(root);
  const scene=new T.Scene(),camera=new T.OrthographicCamera();
- const sun=new T.DirectionalLight(0xfffaf4,2.55);
- sun.position.set(-2,6,4);
- scene.add(root,sun,new T.HemisphereLight(0xf2f6ff,0x828aa0,1.22));
+ scene.add(root);addPreviewLights(scene);
  const hingeMesh=animations.length||analysis.meshes.some(owner=>owner.deformed)?null:hingeSource(analysis);
  const preset=withHinge?presetHinge(hingeMesh,analysis):null;
  const hinge=preset?prepareHinge(scene,analysis,hingeMesh,preset):null;
@@ -1110,18 +1108,19 @@ function boundaryPaths(analysis,project){
 function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,chooseAxis,contacts,
   manualPatch,holeAppearance,regionFaces,regionPreview,selectFace,comparing}) {
  const drag=useRef(null),[failed,fail]=useState(false);
+ const {ref,halfWidth,halfHeight,viewBox}=useViewportFrame();
  const [angle,tilt,zoom,frame]=cam,{camera,box,analysis,hinge}=model;
  const pickMeshes=React.useMemo(()=>hinge?.pieces??analysis.meshes.map(({mesh})=>mesh),[analysis,hinge]);
  const triangleStarts=React.useMemo(()=>new Map(analysis.meshes.map(({mesh,firstTriangle})=>
    [mesh,firstTriangle])),[analysis]);
  const center=frame?.center??box.getCenter(new V()), radius=box.getSize(new V()).length()||1;
  const scale=(frame?.scale??470/radius)*zoom;
- Object.assign(camera,{left:-450/scale,right:450/scale,top:355/scale,bottom:-355/scale,
+ Object.assign(camera,{left:-halfWidth/scale,right:halfWidth/scale,top:halfHeight/scale,bottom:-halfHeight/scale,
    near:radius*.01,far:radius*10});
  camera.position.copy(center).addScaledVector(
    new V(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),Math.cos(angle)*Math.cos(tilt)),radius*3);
  camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld();
- const project=p=>{const q=p.clone().project(camera);return [q.x*450,-q.y*355]};
+ const project=p=>{const q=p.clone().project(camera);return [q.x*halfWidth,-q.y*halfHeight]};
  const line=(a,b,color,width,key,extra)=>h('line',{key,x1:a[0],y1:a[1],x2:b[0],y2:b[1],
    stroke:color,strokeWidth:width,...extra});
  const regionPolygon=(ids,key,preview)=>h('polygon',{key,
@@ -1143,7 +1142,7 @@ function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,choose
    if(d.moved||axisEdges.length)return;
    const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse());
    const ray=new T.Raycaster();
-   ray.setFromCamera({x:point.x/450,y:-point.y/355},camera);
+   ray.setFromCamera({x:point.x/halfWidth,y:-point.y/halfHeight},camera);
    const [hit]=ray.intersectObjects(pickMeshes,false);
    if(regionFaces){
      if(hit)selectFace(triangleStarts.get(hit.object)+hit.faceIndex);
@@ -1153,11 +1152,11 @@ function GLBView({model,cam,setCam,grid,selectedPart,selectPart,axisEdges,choose
    else if(hinge)selectPart(hinge.pieces.indexOf(hit.object));
    else selectPart(analysis.triangleComponents[triangleStarts.get(hit.object)+hit.faceIndex]);
  }
- return h('div',{className:'view'},
-   h('svg',{className:'scene',viewBox:'-450 -355 900 710','aria-hidden':true},gridLines),
+ return h('div',{className:'view',ref},
+   h('svg',{className:'scene',viewBox,'aria-hidden':true},gridLines),
    h(PartHighlight,{model,part:selectedPart}),
    h(Surface,{model,camera,fallback:fail,repairPreview:holeAppearance}),
-   h('svg',{className:'scene',viewBox:'-450 -355 900 710',tabIndex:0,'aria-label':'نمای سه‌بعدی GLB',
+   h('svg',{className:'scene',viewBox,tabIndex:0,'aria-label':'نمای سه‌بعدی GLB',
      onPointerDown:e=>{
        if(e.button!==0||drag.current)return;
        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY,angle,tilt};

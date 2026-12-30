@@ -64,7 +64,8 @@ function parseLocalMeshCommand(input){
    return {action:'simplify',ratio:.5};
  const percentage=command.match(/^(?:(?:مدل|مش|مثلث ها|تعداد مثلث ها)(?: را| رو)? )?([0-9]{1,2})\s*(?:درصد|[%٪]) (?:سبک(?: تر)? کن|کم کن|کاهش بده)$/)?.[1];
  if(percentage&&Number(percentage)>0)return {action:'simplify',ratio:1-Number(percentage)/100};
- if(repair==='کاهش مثلث'||/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(repair))
+ if(repair==='کاهش مثلث'||/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(repair)||
+   /^(?:تعداد )?مثلث ها(?: را| رو)? (?:کم کن|کاهش بده)$/.test(repair))
    return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟ مثلاً «۲۰٪» یا «۴۰۹۲» مثلث.'};
  if(/^(?:ترمیم|بستن سوراخ|ترمیم سوراخ)$/.test(repair)||/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(repair))
    return {action:'repair',question:'کدام ناحیه باید اصلاح شود؟ شمارهٔ سوراخ یا روش ترمیم را مشخص کنید.'};
@@ -184,6 +185,7 @@ function TimingStudy({modelName}){
  }
  return h('details',{className:'local-commands'},
    h('summary',null,'ثبت زمان تحویل'),
+   h('p',{className:'tool-help'},'زمان کار روی مدل را ثبت کن. هنگام استراحت یا انتظار، «وقفه» را بزن تا جدا حساب شود.'),
    h('form',{onSubmit:event=>{event.preventDefault();toggle()}},
      h('label',{htmlFor:'study-label'},'نام سفارش یا آزمون'),
      h('input',{id:'study-label',type:'text',value:label,disabled:Boolean(record),onChange:e=>setLabel(e.target.value)}),

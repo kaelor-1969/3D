@@ -33,6 +33,10 @@ function App(){
  const [imported,setImported]=useState(null),[loading,setLoading]=useState(false),[message,setMessage]=useState('');
  const [referencePreview,setReferencePreview]=useState(null),[referenceCamera,setReferenceCamera]=useState(home);
  const [referenceComparison,setReferenceComparison]=useState(null);
+ const [referenceDelivery,setReferenceDelivery]=useState(null);
+ const [acceptedReference,setAcceptedReference]=useState(null);
+ const [referencePackaging,setReferencePackaging]=useState(false);
+ const [rigPreview,setRigPreview]=useState(null),[rigCamera,setRigCamera]=useState(home);
  const [exporting,setExporting]=useState(false),[exportResult,setExportResult]=useState(null);
  const [repairResult,setRepairResult]=useState(null);
  const [history,setHistory]=useState({undo:[],redo:[]});
@@ -86,7 +90,9 @@ function App(){
  const [preserveContacts,setPreserveContacts]=useState(false);
  const [simplifyPlan,setSimplifyPlan]=useState(null),[simplifyError,setSimplifyError]=useState('');
  const [showSimplified,setShowSimplified]=useState(false);
- const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview||referencePreview);
+ const otherToolsBusy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||
+   referencePackaging||Boolean(simplifyPlan||solidPreview||referencePreview);
+ const busy=otherToolsBusy||Boolean(rigPreview);
  const [selectedPart,selectPart]=useState(null);
  const [lidAngle,setLidAngle]=useState(0);
  const [angleBeforeChoice,setAngleBeforeChoice]=useState(null);
@@ -176,18 +182,22 @@ function App(){
    setCubeHistory(builtin?.history??{undo:[],redo:[]});cubeDrag.current=null;
    setUsage('');setCommandStatus('');setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);
    setBudgetValue('');setSimplifyError('');resetAxisControls();
+   setAcceptedReference(null);
  }
  function cancelReferencePreview(){
    releaseReferenceModel(referencePreview);
    setReferencePreview(null);
    setReferenceComparison(null);
+   setReferenceDelivery(null);
  }
  function acceptReferencePreview(){
    if(!allowDiscard())return;
    openModel(referencePreview);
+   setAcceptedReference(referenceDelivery);
    setRevision(nextRevision());setExportResult(null);setMessage('');setCam(referenceCamera);
    setReferencePreview(null);
    setReferenceComparison(null);
+   setReferenceDelivery(null);
  }
  async function importFile(e){
    const files=[...e.target.files];
@@ -519,15 +529,20 @@ function App(){
      icon('M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5',16),'وارد کردن GLB'),
     h('button',{type:'button',disabled:busy,onClick:openModelPicker},'OBJ، FBX یا پروژه'))),
   h('main',null,h('aside',{'aria-label':'ابزارهای مدل'},
-   h(ReferenceSilhouetteForm,{busy,preview:referenceComparison,model:referencePreview,onPreview:({model,comparison})=>{
-     setReferenceCamera(home);setReferencePreview(model);setReferenceComparison(comparison);
-   },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview}),
+   h('p',{className:'tool-help'},'از نوار بالا مدل را وارد کنید. «ذخیرهٔ پروژه» برای ادامهٔ کار در مکعب است و «خروجی GLB» فایل مدل را برای برنامه‌های دیگر می‌سازد.'),
+   h(ReferenceSilhouetteForm,{busy,preview:referenceComparison,delivery:referenceDelivery??
+     (!referencePreview&&acceptedReference?.model===imported?acceptedReference:null),
+     onPreview:({model,comparison,build})=>{
+       setReferenceCamera(home);setReferencePreview(model);setReferenceComparison(comparison);
+       setReferenceDelivery({model,build});
+   },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview,onPreparing:setReferencePackaging}),
    h(ReferenceBoxForm,{busy,preview:referenceComparison?null:referencePreview,onPreview:model=>{
      setReferenceCamera(home);setReferencePreview(model);
    },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview}),
-   imported&&h(HumanoidRigForm,{key:imported.root.uuid,model:imported,busy}),
+   imported&&h(HumanoidRigForm,{key:imported.root.uuid,model:imported,busy:otherToolsBusy,onPosePreview:setRigPreview}),
    h('details',{className:'local-commands'},
      h('summary',null,'فرمان فارسی آفلاین'),
+     h('p',{className:'tool-help'},'کار مورد نظر را به فارسی بنویسید. پیش‌نمایش را می‌توانید بررسی، تأیید یا لغو کنید.'),
      h('form',{onSubmit:runLocalCommand},
        h('label',{htmlFor:'mesh-command'},'فرمان مدل'),
        h('input',{id:'mesh-command',type:'text',value:command,maxLength:320,disabled:busy,
@@ -538,6 +553,11 @@ function App(){
        h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
        h('small',null,imported?'نمونه «بررسی اسکلت و انیمیشن» یا «بررسی تداخل و سپس خروجی GLB»':
          'برای شروع، «وارد کردن مدل» را بنویسید.'),
+       imported&&h('small',null,'برای سبک‌سازی بنویسید «تعداد مثلث‌ها رو کم کن».'),
+       imported&&!analysis.meshes.some(owner=>owner.deformed)&&h('label',null,
+         h('input',{type:'checkbox',checked:preserveContacts,disabled:busy||Boolean(imported.hinge),
+           onChange:event=>{setPreserveContacts(event.target.checked);setSimplifyError('')}}),
+         'جلوگیری از تداخل تازه در فرمان کاهش'),
        commandStatus&&h('div',{role:'status'},commandStatus)),
      simplifyPlan?.fromCommand&&simplificationReview(),
      exportResult?.fromCommand&&godotImportHint,
@@ -562,8 +582,9 @@ function App(){
      imported&&h('button',{type:'button',disabled:busy,className:'return-cube',
       onClick:()=>{if(!allowDiscard())return;setImported(null);setRepairResult(null);setHistory({undo:[],redo:[]});
         setSavedRevision(revision);resetAxisControls();setMessage('');setExportResult(null);setCam(home);
-        setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);setCommandStatus('')}},
+        setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);setCommandStatus('');setAcceptedReference(null)}},
       'بازگشت به مکعب')),
+    h('p',{className:'tool-help'},imported?'نام فایل و نتیجهٔ بررسی فایل ورودی اینجاست.':'روی مکعب نمونه می‌توانید تغییر اندازه و جابه‌جایی گوشه‌ها را تمرین کنید.'),
     loading&&h('div',{role:'status'},'در حال باز کردن فایل…'),
     (batching||fileBatch.length>0)&&h('div',{className:'batch-result','aria-live':'polite'},
       h('strong',null,batching?'در حال اصلاح گروهی…':'نتایج اصلاح گروهی'),
@@ -600,6 +621,7 @@ function App(){
    imported&&h('h3',{id:'mesh-report-title'},'گزارش و اصلاح مش'),
    imported&&h('section',{className:'quality-report repair-guide','aria-labelledby':'repair-guide-title'},
      h('h3',{id:'repair-guide-title'},'ترمیم مدل'),
+     h('p',{className:'tool-help'},'تداخل یعنی دو سطح از هم رد می‌شوند. لبهٔ باز یعنی سطح در آنجا قطع شده است. ابتدا بررسی کنید و بعد پیش‌نمایش اصلاح را ببینید.'),
      h('ol',{className:'repair-stages'},['بررسی','پیش‌نمایش','خروجی'].map((label,i)=>{
        const stage=solidPreview||manualPatch||regionReady?1:repairResult?.after?2:intersectionScan?.result?1:0;
        return h('li',{key:label,'aria-current':i===stage?'step':undefined},label);
@@ -609,6 +631,7 @@ function App(){
      h('button',{className:!intersectionScan?.result&&!repairResult?.after?'primary':undefined,type:'button',
        disabled:busy||Boolean(imported.hinge),onClick:()=>executeMeshOperation({action:'scan'})},'بررسی تداخل سطوح'),
      h('details',{className:'repair-diagnostics'},h('summary',null,'جزئیات کیفیت مش'),
+     h('p',{className:'tool-help'},'این عددها کمک می‌کنند جای ایراد را پیدا کنید. بعضی بازشوها، مثل دهانهٔ ظرف، بخشی از طراحی‌اند.'),
      h('div',{className:'quality-counts'},Object.entries(analysis.quality.counts).map(([kind,count])=>
        h('div',{key:kind,className:'quality-'+kind},h('strong',null,format(count)),h('span',null,boundaryLabels[kind])))),
      h('dl',null,
@@ -638,10 +661,12 @@ function App(){
              onClick:()=>executeMeshOperation({action:'repair',method:'union'})},'پیش‌نمایش ادغام پوسته‌ها')),
          canRebuildExterior(imported,intersectionScan.result)&&h('details',{className:'repair-diagnostics'},
            h('summary',null,'تنظیمات بازسازی'),
-           h('label',null,'پردازندهٔ نمونه‌برداری ',
+           h('p',{className:'tool-help'},'مکعب اتصال پوسته و پوشش سطح را از چند سمت می‌سنجد. اگر برش روی سطح اصلی از آزمون رد شود، روش شبکه‌ای را بررسی می‌کند.'),
+           h('label',null,'روش ساخت پوسته',
              h('select',{value:exteriorBackend,disabled:busy,onChange:event=>setExteriorBackend(event.target.value)},
-               h('option',{value:'auto'},'خودکار (GPU در صورت پشتیبانی)'),
-               h('option',{value:'cpu'},'CPU')))),
+               h('option',{value:'auto'},'اولویت حفظ سطح (خودکار)'),
+               h('option',{value:'grid'},'بازسازی شبکه‌ای، پردازندهٔ خودکار'),
+               h('option',{value:'cpu'},'بازسازی شبکه‌ای با CPU')))),
          canSolidifyOpenMesh(imported)&&h('button',{type:'button',disabled:busy,
            onClick:()=>executeMeshOperation({action:'repair',method:'open-shell'})},'پیش‌نمایش ضخیم‌کردن مش باز'),
          intersectionScan.solidError&&h('small',null,intersectionScan.solidError)):
@@ -655,12 +680,16 @@ function App(){
      solidPreview.scan&&h('p',null,'جفت‌های متقاطع: '+format(intersectionScan.result.internal+intersectionScan.result.betweenParts)+' ← '+
        format(solidPreview.scan.internal+solidPreview.scan.betweenParts)),
      solidPreview.local&&h('p',null,format(solidPreview.changedFaces)+' وجه جابه‌جا شد · بیشترین جابه‌جایی رأس '+format(solidPreview.displacement)+' واحد مدل'),
-     solidPreview.exterior&&h('p',null,'کل پوسته دوباره مش‌بندی می‌شود. جزئیات باریک، بازشوهای کوچک و سطوح داخلی را در نمای قبل و بعد بررسی کنید. بیشترین فاصلهٔ نمونه‌های خروجی از سطح ورودی '+format(solidPreview.errorRatio*100)+'٪ قطر مدل است.'),
+     solidPreview.planar?h('p',null,'تداخل‌ها با برش روی سطح‌های خود مدل رفع شدند. بیشترین اختلاف نمونه‌ای در دو جهت '+format(Math.max(solidPreview.errorRatio,solidPreview.inputErrorRatio)*100)+'٪ قطر مدل است.'):
+       solidPreview.exterior&&h('p',null,'پوسته روی یک شبکه دوباره ساخته شد. لبه‌ها را در نمای قبل و بعد بررسی کنید. بیشترین فاصلهٔ نمونه‌های خروجی از ورودی '+format(solidPreview.errorRatio*100)+'٪ قطر مدل است.'),
+     solidPreview.coverage&&h('small',null,(solidPreview.exterior?'اتصال پوسته حفظ شد. ':'')+
+       'در بررسی چندزاویه‌ای، شکاف یا عقب‌رفتگی تازه پیدا نشد.'),
+     solidPreview.surfaceRelaxation&&h('small',null,'برجستگی‌های ریز روی سطح‌های تخت کمتر شدند. لبه‌ها و پوشش سطح دوباره بررسی شدند.'),
      solidPreview.stabilizationRadius>0&&h('small',null,'اتصال پوستهٔ ورودی حفظ شد. بیشترین فاصلهٔ نمونه‌های ورودی از خروجی '+
        format(solidPreview.inputErrorRatio*100)+'٪ قطر مدل است.'),
      solidPreview.anchored>0&&h('small',null,'سطح بخش‌های سالم با صفحه‌های مدل ورودی هم‌راستا شد.'),
      solidPreview.openShell&&h('p',null,'مش با حاشیهٔ تقریبی '+format(solidPreview.radius)+' واحد مدل ضخیم شده است. فضای هوای متصل به بیرون حفظ می‌شود و حفره‌های محبوس پر می‌شوند. دهانه و اندازهٔ لبه‌ها را در پیش‌نمایش بررسی کنید.'),
-     solidPreview.exterior&&h('small',null,'مسیر نمونه‌برداری '+(solidPreview.backend==='gpu'?'WebGPU با بازسنجی CPU':'CPU')+
+     solidPreview.exterior&&!solidPreview.planar&&h('small',null,'مسیر نمونه‌برداری '+(solidPreview.backend==='gpu'?'WebGPU با بازسنجی CPU':'CPU')+
        ' · '+format(Math.round(solidPreview.timing.samplingMs))+' میلی‌ثانیه'),
      solidPreview.reduction&&h('p',null,format(solidPreview.denseTriangles)+' مثلث اولیه به '+
        format(solidPreview.preview.analysis.triangleCount)+' مثلث رسید · بیشترین اختلاف نمونه‌ای با پوستهٔ پرجزئیات '+
@@ -680,6 +709,7 @@ function App(){
              solidPreview.scan?'اعمال ادغام':'تأیید ترمیم'))),
    imported&&h('details',{className:'local-commands',open:usage?true:undefined},
      h('summary',null,'راهنمای آماده‌سازی مدل'),
+     h('p',{className:'tool-help'},'بگو مدل را برای چه کاری می‌خواهی تا بررسی‌های مناسب همان کاربرد را ببینی.'),
      h('label',{htmlFor:'model-purpose'},'کاربرد مدل'),
      h('select',{id:'model-purpose',value:usage,onChange:event=>setUsage(event.target.value),disabled:busy},
        h('option',{value:''},'انتخاب کاربرد'),
@@ -737,6 +767,7 @@ function App(){
        ' · مثلث باریک: '+format(repairResult.qualityBefore.thinFaces)+' ← '+format(repairResult.qualityAfter.thinFaces))])),
    imported&&h('div',{className:'repair-plan','aria-labelledby':'repair-plan-title'},
      h('h3',{id:'repair-plan-title'},'برنامهٔ پیشنهادی اصلاح'),
+     h('p',{className:'tool-help'},'مواردی را که می‌خواهی تغییر کنند انتخاب کن و نتیجه را قبل از اعمال ببین.'),
      repairResult?.batchReport&&h('div',{className:'batch-result','data-repair-batch':true,role:'status'},
        h('strong',null,format(repairResult.batchReport.completed.length)+' عملیات انجام شد · '+
          format(repairResult.batchReport.skipped.length)+' عملیات انجام نشد'),
@@ -761,6 +792,7 @@ function App(){
        onClick:applyRecommendedRepairs},'پیش‌نمایش '+format(selectedTasks.size)+' اصلاح انتخاب‌شده')),
    imported&&!analysis.duplicateCount&&holeOptions.length>0&&
     h('div',{id:'mesh-holes',className:'manual-holes'},
+     h('p',{className:'tool-help'},'سوراخ را انتخاب کن تا وصلهٔ پیشنهادی در نما دیده شود. اگر دهانه عمدی است، آن را باز بگذار.'),
      h('label',null,'بررسی سوراخ',
       h('select',{value:manualIndex??'',disabled:busy,onChange:e=>{
        if(cam[3])setCam(cam.slice(0,3));
@@ -788,6 +820,7 @@ function App(){
     format(analysis.reviewBoundaries)+' مرز باز برای بررسی دستی · خط قرمز خط‌چین'),
    imported&&(analysis.overlappingCount>0||analysis.conflictEdges.length>0||analysis.degenerateFaces.length>0)&&
     h('div',{className:'mesh-cleanup'},
+     h('p',{className:'tool-help'},'این بخش مثلث‌های فروپاشیده یا اتصال‌های خراب بین لبه‌ها را نشان می‌دهد.'),
      h('div',{role:'status',className:'geometry-review'},format(analysis.degenerateFaces.length)+' مثلث بدون مساحت · '+
        format(analysis.conflictEdges.length)+' لبهٔ معیوب'),
      h('button',{type:'button',disabled:busy||!canClean,
@@ -796,6 +829,7 @@ function App(){
        'هندسهٔ مبهم با نشان بنفش برای بررسی دستی باقی می‌ماند.'))),
    imported&&h('section',{className:'region-panel','aria-labelledby':'region-title'},
     h('h3',{id:'region-title'},'بازسازی موضعی'),
+    h('p',{className:'tool-help'},'وجه‌های خراب را انتخاب کن تا مکعب فقط همان بخش را جایگزین کند.'),
     h('button',{type:'button',disabled:busy||Boolean(imported.hinge),onClick:toggleRegion},
      selectingRegion?'لغو انتخاب ناحیه':'انتخاب وجه‌ها'),
     imported.hinge&&h('small',null,'بازسازی موضعی در حالت لولای فعال در دسترس نیست.'),
@@ -814,6 +848,7 @@ function App(){
       'تأیید جایگزینی'))),
    imported&&h('section',{className:'simplify-panel','aria-labelledby':'simplify-title'},
     h('h3',{id:'simplify-title'},'کاهش مثلث'),
+    h('p',{className:'tool-help'},'تعداد هدف را بده تا مدل سبک‌تر شود. قبل از تأیید، شکل لبه‌ها و جزئیات را مقایسه کن.'),
     h('label',null,'بودجهٔ مثلث',
      h('span',{className:'number'},h('input',{type:'number',dir:'ltr',min:1,max:currentCount-1,step:1,
       value:budgetValue===''?budget:budgetValue,disabled:busy||Boolean(imported.hinge),
@@ -828,6 +863,7 @@ function App(){
     simplifyPlan&&!simplifyPlan.fromCommand&&simplificationReview()),
    imported&&h('section',null,
     h('h3',null,format(analysis.components.length)+' قطعه'),
+    h('p',{className:'tool-help'},'با انتخاب شماره، بخش جداگانهٔ مدل در نما مشخص می‌شود.'),
     analysis.components.length>128?h('form',{className:'part-search',onSubmit:event=>{
       event.preventDefault();const index=Number(event.currentTarget.elements.part.value)-1;
       if(Number.isInteger(index)&&analysis.components[index])selectComponent(index);
@@ -840,6 +876,7 @@ function App(){
       onClick:()=>selectComponent(selectedPart===i?null:i)},
       'قطعهٔ '+format(i+1),h('small',null,format(part.length)+' مثلث')))))),
    imported?.hingeMesh&&!selectingRegion&&!simplifyPlan&&h('section',{className:'axis-picker'},
+    h('p',{className:'tool-help'},'برای باز کردن درپوش، لبه‌ای را انتخاب کن که درپوش دور آن می‌چرخد.'),
     h('button',{type:'button',disabled:loading||!candidates.length,
      onClick:choosingAxis?cancelAxisChoice:startAxisChoice},
      choosingAxis?'لغو انتخاب محور':'انتخاب محور لولا'),
@@ -848,6 +885,7 @@ function App(){
     selectedPart===null&&h('small',null,'ابتدا قطعهٔ متحرک را انتخاب کنید.'),
     choosingAxis&&h('small',null,'روی یکی از لبه‌های فیروزه‌ای کلیک کنید.')),
    imported?.hinge&&h('section',{className:'hinge'},
+    h('p',{className:'tool-help'},'لغزنده را حرکت بده و ببین درپوش در کدام زاویه به بدنه گیر می‌کند.'),
     h('label',{htmlFor:'lid-angle'},'زاویهٔ باز شدن درپوش',
      h('output',{htmlFor:'lid-angle'},format(lidAngle)+'°')),
     h('input',{id:'lid-angle',type:'range',min:0,max:90,step:1,value:lidAngle,dir:'ltr',disabled:choosingAxis,
@@ -862,19 +900,24 @@ function App(){
       (contacts.length?'برخورد در زاویهٔ ':'بدون برخورد در زاویهٔ ')+format(lidAngle)+' درجه')),
    !imported&&h(React.Fragment,null,
  h('section',{className:'tools'},h('h3',null,'حالت ویرایش'),
+ h('p',{className:'tool-help'},'رأس یعنی گوشه، لبه یعنی خط بین دو گوشه و وجه یعنی یک سطح مکعب. حالت را انتخاب کن و همان بخش را در نما بکش.'),
  h('div',{className:'modes'},...['اندازه','رأس','لبه','وجه'].map((label,i)=>h('button',{key:i,'aria-pressed':mode===i,onClick:()=>{choose(i);constrain(-1)}},icon(glyphs[i],19),label))),
  mode!==0&&h('div',{className:'modes axis'},...[mode===3?'عمود':'آزاد',...axes].map((label,i)=>h('button',{key:i,'aria-pressed':axis===i-1,style:{color:colors[i-1]},onClick:()=>constrain(i-1)},label)))),
  h('section',null,h('h3',null,'ابعاد کلی'),
+   h('p',{className:'tool-help'},'واحد و اندازه‌های مکعب را وارد کن. حفظ تناسب باعث می‌شود هر سه اندازه با هم تغییر کنند.'),
    h('label',{className:'units'},'واحد',h('select',{value:unit,onChange:e=>{setEdit(null);setUnit(e.target.value)}},...Object.keys(units).map(name=>h('option',{key:name},name)))),
    ...['عرض','ارتفاع','عمق'].map((name,i)=>h('label',{className:'field',key:name},h('b',{style:{color:colors[i]}},axes[i]),name,
     h('span',{className:'number'},h('input',{type:'number',min:.001*factor,max:100*factor,step:'any','aria-label':name,value:edit?.i===i?edit.value:+(dims[i]*factor).toFixed(5),onFocus:e=>e.target.select(),onChange:e=>change(i,e.target.value),onBlur:()=>setEdit(null),onKeyDown:e=>{if(e.key==='Enter')e.target.blur()}}),h('small',{dir:'ltr'},symbol[unit])))),
    check('حفظ تناسب در تغییر اندازه',locked,setLocked),h('button',{className:'reset',onClick:()=>{changeCube(initial(),openCubeFaces);setCam(home);setLocked(false);setEdit(null)}},icon('M3 4V10H9 M3 10A9 9 0 1 1 4 17'),'بازنشانی مکعب'),
    h('button',{disabled:busy||!cubeHistory.undo.length,onClick:()=>navigateCube('undo','redo')},'واگرد آخرین اصلاح'),
    h('button',{disabled:busy||!cubeHistory.redo.length,onClick:()=>navigateCube('redo','undo')},'بازانجام اصلاح'))),
-   h('section',null,h('h3',null,'نمایش'),check('شبکه زمین',grid,setGrid),!imported&&check('اندازه‌ها',measure,setMeasure))),
+   h('section',null,h('h3',null,'نمایش'),
+     h('p',{className:'tool-help'},'شبکه و خط‌های اندازه فقط برای کمک در نما هستند.'),
+     check('شبکه زمین',grid,setGrid),!imported&&check('اندازه‌ها',measure,setMeasure))),
    h('article',{className:'viewport','aria-labelledby':'viewport-title'},
     h('div',{className:'viewport-bar'},
-     h('h1',{id:'viewport-title'},referenceComparison?'پیش‌نمایش حجم دورخط':referencePreview?'پیش‌نمایش جعبه':'نمای سه‌بعدی'),
+     h('h1',{id:'viewport-title'},rigPreview?'پیش‌نمایش خم آرنج و زانو':
+       referenceComparison?'پیش‌نمایش حجم دورخط':referencePreview?'پیش‌نمایش جعبه':'نمای سه‌بعدی'),
      simplifyPlan&&h('div',{className:'compare-mesh','aria-label':'مقایسهٔ پیش‌نمایش'},
       h('button',{type:'button','aria-pressed':!showSimplified,onClick:()=>setShowSimplified(false)},'قبل'),
       h('button',{type:'button','aria-pressed':showSimplified,onClick:()=>setShowSimplified(true)},'بعد')),
@@ -882,9 +925,11 @@ function App(){
       h('button',{type:'button','aria-pressed':!showHoleAppearance,onClick:()=>setShowHoleAppearance(false)},'قبل از وصله'),
       h('button',{type:'button','aria-pressed':showHoleAppearance,onClick:()=>setShowHoleAppearance(true)},'ظاهر وصله'),
       h('button',{type:'button',onClick:focusHole},'نمای نزدیک')),
-     h('button',{type:'button',onClick:()=>referencePreview?setReferenceCamera(home):setCam(home)},
+     h('button',{type:'button',onClick:()=>rigPreview?setRigCamera(home):referencePreview?setReferenceCamera(home):setCam(home)},
       icon('M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',16),'نمای اولیه')),
-    h(CubeErrorBoundary,{key:referencePreview?.root.uuid??imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
+    h(CubeErrorBoundary,{key:rigPreview?.model.root.uuid??referencePreview?.root.uuid??imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
+    rigPreview?h(GLBView,{model:rigPreview.model,cam:rigCamera,setCam:setRigCamera,grid,
+      selectedPart:null,axisEdges:[],contacts:[],selectPart:()=>{},comparing:true}):
     referencePreview?h(GLBView,{model:referencePreview,cam:referenceCamera,setCam:setReferenceCamera,grid,
       selectedPart:null,axisEdges:[],contacts:[],selectPart:()=>{},comparing:true}):
     imported?h(GLBView,{key:viewModel.root.uuid,model:viewModel,cam,setCam,grid,selectedPart,

@@ -70,7 +70,8 @@ function exteriorAppearance(analysis,output,field,cell){
    const ids=output.triVerts.subarray(start,start+3);
    for(let i=0;i<3;i++)corners[i]=vertices[ids[i]];
    mid.copy(corners[0]).add(corners[1]).add(corners[2]).divideScalar(3);
-   const {hit,squared}=field.nearest(mid,cell*2);
+   const {hit,squared}=output.sourceFaces?
+     {hit:field.index.faces[output.sourceFaces[start/3]],squared:0}:field.nearest(mid,cell*2);
    if(!hit)return null;
    deviation.centers=Math.max(deviation.centers,Math.sqrt(squared));
    const donor=donors[hit.id];
@@ -221,6 +222,62 @@ function sameExteriorTopology(a,b){
  return signature(a)===signature(b);
 }
 
+// Closed edges are necessary but a closed mesh can still acquire a visible tunnel.
+// Compare the first surface hit before and after repair, including oblique views.
+async function exteriorCoverage(source,candidate,diameter){
+ const indexes=[source,candidate].map(({points,triangles})=>triangleIndex(points,triangles));
+ const box=indexes[0].limits,center=box.getCenter(new V()),corners=[];
+ for(let i=0;i<8;i++)corners.push(new V(...[0,1,2].map(axis=>
+   (i>>axis&1?box.max:box.min).getComponent(axis))).sub(center));
+ const directions=[[1,0,0],[0,1,0],[0,0,1],[1,1,1],[-1,1,1]];
+ const ray=new T.Ray(),hit=new V();
+ const resolution=64,limit=diameter*.018;
+ let rays=0;
+ function depth(index,start,direction){
+   ray.set(start,direction);
+   let first=Infinity;
+   index.queryRay(ray,face=>{
+     if(ray.intersectTriangle(...face.corners,false,hit))
+       first=Math.min(first,hit.distanceTo(start));
+   });
+   return first;
+ }
+ for(const [i,xyz] of directions.entries()){
+   const axis=new V(...xyz).normalize();
+   const right=i<3?new V().setComponent((i+1)%3,1):new V(0,1,0).cross(axis).normalize();
+   const up=new V().crossVectors(axis,right);
+   const horizontal=corners.map(p=>p.dot(right)),vertical=corners.map(p=>p.dot(up));
+   const minX=Math.min(...horizontal),maxX=Math.max(...horizontal);
+   const minY=Math.min(...vertical),maxY=Math.max(...vertical);
+   const dx=(maxX-minX)/resolution,dy=(maxY-minY)/resolution;
+   for(const sign of [-1,1]){
+     const direction=axis.clone().multiplyScalar(sign),origin=center.clone().addScaledVector(direction,-diameter);
+     const start=new V();
+     for(let u=0;u<resolution;u++){
+       for(let v=0;v<resolution;v++){
+         start.copy(origin).addScaledVector(right,minX+(u+.5)*dx).addScaledVector(up,minY+(v+.5)*dy);
+         const before=depth(indexes[0],start,direction);
+         if(!Number.isFinite(before))continue;
+         rays++;
+         const after=depth(indexes[1],start,direction);
+         if(after-before<=limit)continue;
+         if(i>=3){
+           // An oblique ray at the outline may move outside by a fraction of a cell.
+           // Require that the source also covers both sides near the sample at a similar depth.
+           if(![[-.35,0],[.35,0],[0,-.35],[0,.35]].every(([x,y])=>{
+             const probe=start.clone().addScaledVector(right,x*dx).addScaledVector(up,y*dy);
+             return Math.abs(depth(indexes[0],probe,direction)-before)<limit;
+           }))continue;
+         }
+         return {valid:false,rays};
+       }
+       if(u%16===15)await new Promise(resolve=>setTimeout(resolve,0));
+     }
+   }
+ }
+ return {valid:rays>0,rays};
+}
+
 // Keep the stable mesh connectivity and keep undamaged faces parallel to the input planes.
 // Fade the projection at creases and at the boundary of each intersecting region.
 function alignExteriorPlanes(analysis,field,output,scan,cell,radius){
@@ -264,6 +321,80 @@ function alignExteriorPlanes(analysis,field,output,scan,cell,radius){
    if(strength===1)anchored++;
  }
  return anchored?{...output,vertProperties:points,anchored}:null;
+}
+
+function relaxExteriorSurface(field,output,cell,strength){
+ const input=output.vertProperties,faces=output.triVerts;
+ const neighbors=Array.from({length:input.length/3},()=>new Set());
+ for(let i=0;i<faces.length;i+=3)for(let j=0;j<3;j++){
+   const a=faces[i+j],b=faces[i+(j+1)%3];
+   neighbors[a].add(b);neighbors[b].add(a);
+ }
+ const normals=field.index.faces.map(({corners})=>new T.Triangle(...corners).getNormal(new V()));
+ const point=new V(),neighbor=new V(),delta=new V(),origin=new V(),weights=new V();
+ const triangle=new T.Triangle();
+ const guides=neighbors.map((_,id)=>{
+   point.fromArray(input,id*3);
+   const {hit}=field.nearest(point,cell*1.6);
+   if(!hit)return null;
+   triangle.set(...hit.corners);
+   triangle.getBarycoord(point,weights);
+   const margin=Math.min(weights.x,weights.y,weights.z);
+   const normal=normals[hit.id];
+   return {normal,fade:T.MathUtils.smoothstep(margin,.015,.08)};
+ });
+ let current=input;
+ // Alternate small positive and negative passes to reduce shrinkage.
+ for(const pass of [.48,-.46,.48,-.46,.48,-.46]){
+   const next=current.slice();
+   for(const [id,ring] of neighbors.entries()){
+     if(!ring.size)continue;
+     const index=id*3;
+     point.fromArray(current,index);
+     origin.fromArray(input,index);
+     // Keep creases and chart boundaries stable; smooth within a source face.
+     const guide=guides[id];
+     if(!guide?.fade)continue;
+     const {normal,fade}=guide;
+     delta.set(0,0,0);
+     let samples=0;
+     for(const other of ring){
+       neighbor.fromArray(current,other*3);
+       const sample=guides[other];
+       if(!sample||normal.dot(sample.normal)<.99)continue;
+       delta.add(neighbor);samples++;
+     }
+     if(samples<3)continue;
+     delta.divideScalar(samples).sub(point);
+     point.addScaledVector(normal,delta.dot(normal)*pass*strength*fade);
+     delta.copy(point).sub(origin).clampLength(0,cell*.35*strength);
+     origin.add(delta).toArray(next,index);
+   }
+   current=next;
+ }
+ return {...output,vertProperties:current};
+}
+
+function exteriorSurfaceRoughness(analysis,field,cell){
+ const points=analysis.points.map(point=>field.toLocal(point.clone()));
+ const normal=new V(),normalB=new V(),center=new V(),edge=new V(),weight=new V();
+ const triangle=new T.Triangle();
+ let area=0,error=0;
+ for(const [i,j,k] of analysis.triangles){
+   const a=points[i],b=points[j],c=points[k];
+   center.copy(a).add(b).add(c).divideScalar(3);
+   const {hit}=field.nearest(center,cell*1.6);
+   if(!hit)continue;
+   triangle.set(...hit.corners);
+   triangle.getBarycoord(center,weight);
+   if(Math.min(weight.x,weight.y,weight.z)<.025)continue;
+   const measure=normal.copy(b).sub(a).cross(edge.copy(c).sub(a)).length();
+   if(!measure)continue;
+   const cosine=normal.divideScalar(measure).dot(triangle.getNormal(normalB));
+   area+=measure;
+   error+=measure*(1-Math.max(0,cosine));
+ }
+ return area?error/area:Infinity;
 }
 
 // The same body diagonal in every grid cell gives matching faces on cell borders.
@@ -313,10 +444,12 @@ function triangulateExteriorGrid(grid,values){
 }
 
 async function previewExteriorRepair(model,before,backend='auto'){
- const error={error:'بازسازی پوستهٔ بیرونی از آزمون اتصال، تداخل یا فاصلهٔ سطح عبور نکرد.'};
+ const error={error:'بازسازی مطمئن پیدا نشد. این اصلاح باید اتصال مش را نگه دارد و شکاف یا عقب‌رفتگی تازه ایجاد نکند.'};
  if(!canRebuildExterior(model,before))return error;
  const diameter=bounds(model.analysis.points).getSize(new V()).length(),cell=diameter/100;
  const field=exteriorField(model.analysis,cell*2);
+ const planar=backend==='auto'&&await previewPlanarExterior(model,before,field,cell,diameter);
+ if(planar)return planar;
  const grid=exteriorGrid(field,cell);
  if(backend!=='cpu'){
    try{
@@ -339,6 +472,100 @@ async function previewExteriorRepair(model,before,backend='auto'){
  const timing={samplingMs:performance.now()-start,totalSamples:values.length};
  const result=await finishExteriorRepair(model,before,field,cell,diameter,grid,values);
  return result?{...result,backend:'cpu',timing:{...timing,...result.timing}}:error;
+}
+
+// Split the input faces in their own planes, then keep only faces on the positive-volume boundary.
+async function previewPlanarExterior(model,before,field,cell,diameter){
+ const source=model.analysis;
+ const count=before.internal+before.betweenParts;
+ if(source.triangleCount>512||count>before.examples.length||before.coplanar)return null;
+ const started=performance.now(),epsilon=diameter*2e-7;
+ const cutters=source.triangles.map(()=>new Set());
+ for(const [a,b] of before.examples){cutters[a].add(b);cutters[b].add(a)}
+ const planes=field.index.faces.map(({corners})=>new T.Plane().setFromCoplanarPoints(...corners));
+ function split(poly,plane){
+   const d=poly.map(p=>plane.distanceToPoint(p));
+   if(!d.some(value=>value>epsilon)||!d.some(value=>value< -epsilon))return [poly];
+   const sides=[[],[]];
+   for(let i=0;i<poly.length;i++){
+     const j=(i+1)%poly.length,a=d[i],b=d[j];
+     if(a>=-epsilon)sides[0].push(poly[i]);
+     if(a<=epsilon)sides[1].push(poly[i]);
+     if(Math.min(a,b)<-epsilon&&Math.max(a,b)>epsilon){
+       const point=poly[i].clone().lerp(poly[j],a/(a-b));
+       sides[0].push(point);sides[1].push(point);
+     }
+   }
+   return sides;
+ }
+ const vertices=[],polygons=[],epsilonSq=epsilon**2;
+ function weld(point){
+   const index=vertices.findIndex(vertex=>vertex.distanceToSquared(point)<=epsilonSq);
+   if(index>=0)return index;
+   return vertices.push(point)-1;
+ }
+ const offset=epsilon;
+ for(const {id,corners} of field.index.faces){
+   let pieces=[corners];
+   for(const cutter of cutters[id]){
+     pieces=pieces.flatMap(poly=>split(poly,planes[cutter]));
+     if(pieces.length>128)return null;
+   }
+   for(const poly of pieces){
+     const center=poly.reduce((sum,p)=>sum.add(p),new V()).divideScalar(poly.length);
+     const normal=planes[id].normal;
+     const inside=sign=>field.sdf(center.clone().addScaledVector(normal,sign*offset).toArray())>0;
+     const plus=inside(1),minus=inside(-1);
+     if(plus===minus)continue;
+     const ids=poly.map(weld).filter((vertex,i,all)=>vertex!==all[(i+all.length-1)%all.length]);
+     if(ids.length<3)continue;
+     polygons.push({id,center,ids:plus?ids.reverse():ids});
+     if(vertices.length>2400||polygons.length>1200)return null;
+   }
+ }
+ if(!polygons.length)return null;
+ const sharedCount=vertices.length,faces=[],sourceFaces=[];
+ for(const {id,center,ids} of polygons){
+   const boundary=[];
+   for(let i=0;i<ids.length;i++){
+     const a=vertices[ids[i]],b=vertices[ids[(i+1)%ids.length]],delta=b.clone().sub(a),length=delta.lengthSq();
+     const points=[],relative=new V(),nearest=new V();
+     boundary.push(ids[i]);
+     for(let vertex=0;vertex<sharedCount;vertex++){
+       relative.copy(vertices[vertex]).sub(a);
+       const t=relative.dot(delta)/length;
+       if(t>0&&t<1&&t*t*length>epsilonSq&&(1-t)**2*length>epsilonSq&&
+          nearest.copy(relative).addScaledVector(delta,-t).lengthSq()<=epsilonSq)points.push({vertex,t});
+     }
+     points.sort((p,q)=>p.t-q.t);
+     boundary.push(...points.map(point=>point.vertex));
+   }
+   if(boundary.length===3){
+     faces.push(...boundary);sourceFaces.push(id);
+   }else{
+     const middle=vertices.push(center)-1;
+     for(let i=0;i<boundary.length;i++){
+       faces.push(middle,boundary[i],boundary[(i+1)%boundary.length]);sourceFaces.push(id);
+     }
+   }
+ }
+ const output={vertProperties:Float32Array.from(vertices.flatMap(p=>p.toArray())),
+   triVerts:Uint32Array.from(faces),sourceFaces,referenceNormals:true};
+ const appearance=exteriorAppearance(source,output,field,cell);
+ if(!appearance)return null;
+ const preview=exteriorPreviewModel(model,appearance.meshes);
+ const audit=await inspectExteriorCandidate(preview,undefined,source);
+ const distance=audit.valid?exteriorDistanceToInput(preview.analysis,field,cell*2)/diameter:Infinity;
+ const limit=diameter*.025;
+ const reverse=audit.valid?exteriorDistanceToInput(source,exteriorField(preview.analysis,limit),limit)/diameter:Infinity;
+ const coverage=Number.isFinite(distance)&&Number.isFinite(reverse)&&await exteriorCoverage(source,preview.analysis,diameter);
+ if(!coverage?.valid||!await validateExteriorExport(preview)){
+   disposeExterior(preview);
+   return null;
+ }
+ return {preview,scan:audit.scan,exterior:true,planar:true,coverage,
+   errorRatio:distance,inputErrorRatio:reverse,
+   timing:{planarMs:performance.now()-started},dispose:()=>disposeExterior(preview)};
 }
 
 async function finishExteriorRepair(model,before,field,cell,diameter,grid,values){
@@ -415,6 +642,24 @@ async function finishExteriorRepair(model,before,field,cell,diameter,grid,values
      }
    }
  }
+ let surfaceRelaxation;
+ if(stabilizationRadius){
+   const before=exteriorSurfaceRoughness(selected.dense.analysis,field,cell);
+   for(const strength of [1,.5]){
+     const relaxed=buildCandidate(relaxExteriorSurface(field,selected.output,cell,strength));
+     if(!relaxed)continue;
+     const after=exteriorSurfaceRoughness(relaxed.dense.analysis,field,cell);
+     const audit=after<before&&await inspectExteriorCandidate(relaxed.dense,undefined,source);
+     if(audit?.valid&&Number.isFinite(inputError(relaxed.dense))&&
+        (await exteriorCoverage(source,relaxed.dense.analysis,diameter)).valid){
+       disposeExterior(selected.dense);
+       selected=relaxed;
+       surfaceRelaxation={before,after};
+       break;
+     }
+     disposeExterior(relaxed.dense);
+   }
+ }
  const {appearance,dense}=selected;
  const denseTriangles=dense.analysis.triangleCount;
  let start;
@@ -432,11 +677,16 @@ async function finishExteriorRepair(model,before,field,cell,diameter,grid,values
      const audit=await inspectExteriorCandidate(preview,faces,dense.analysis);
      const errorRatio=audit.valid?exteriorDistanceToInput(preview.analysis,field,cell*2)/diameter:Infinity;
      const inputErrorRatio=Number.isFinite(errorRatio)?inputError(preview):Infinity;
-     const valid=Number.isFinite(inputErrorRatio)&&await validateExteriorExport(preview);
+     const coverage=Number.isFinite(inputErrorRatio)&&sameExteriorTopology(source,preview.analysis)&&
+       await exteriorCoverage(source,preview.analysis,diameter);
+     const roughness=surfaceRelaxation&&exteriorSurfaceRoughness(preview.analysis,field,cell);
+     const smoother=!surfaceRelaxation||roughness<surfaceRelaxation.before;
+     const valid=coverage?.valid&&smoother&&await validateExteriorExport(preview);
      timing.validationMs+=performance.now()-start;
      if(valid){
        disposeExterior(dense);
-       return {preview,scan:audit.scan,exterior:true,errorRatio,inputErrorRatio,stabilizationRadius,anchored,denseTriangles,timing,
+       return {preview,scan:audit.scan,exterior:true,coverage,errorRatio,inputErrorRatio,stabilizationRadius,anchored,denseTriangles,timing,
+         surfaceRelaxation:surfaceRelaxation&&{...surfaceRelaxation,after:roughness},
          reduction:{surfaceRatio:metrics.distance/diameter,uv:metrics.uv},dispose:()=>disposeExterior(preview)};
      }
      disposeExterior(preview);
@@ -448,12 +698,13 @@ async function finishExteriorRepair(model,before,field,cell,diameter,grid,values
    }
  }
  start=performance.now();
- const audit=await inspectExteriorCandidate(dense);
+ const audit=await inspectExteriorCandidate(dense,undefined,source);
  const inputErrorRatio=audit.valid?inputError(dense):Infinity;
- const valid=Number.isFinite(inputErrorRatio)&&await validateExteriorExport(dense);
+ const coverage=Number.isFinite(inputErrorRatio)&&await exteriorCoverage(source,dense.analysis,diameter);
+ const valid=coverage?.valid&&await validateExteriorExport(dense);
  timing.validationMs+=performance.now()-start;
  if(!valid){disposeExterior(dense);return null}
- return {preview:dense,scan:audit.scan,exterior:true,inputErrorRatio,stabilizationRadius,anchored,denseTriangles,timing,
+ return {preview:dense,scan:audit.scan,exterior:true,coverage,inputErrorRatio,stabilizationRadius,anchored,denseTriangles,timing,surfaceRelaxation,
    errorRatio:Math.max(...Object.values(appearance.deviation))/diameter,dispose:()=>disposeExterior(dense)};
 }
 

@@ -32,9 +32,51 @@ function resized(vs,values){
  const box=bounds(vs),center=box.getCenter(new V()),ratio=new V(...values).divide(box.getSize(new V()));
  return vs.map(p=>p.clone().sub(center).multiply(ratio).add(center));
 }
+function useViewportFrame(){
+ const ref=useRef(null),[[halfWidth,halfHeight],setFrame]=useState([450,355]);
+ React.useLayoutEffect(()=>{
+   function resize(){
+     const {clientWidth:w,clientHeight:h}=ref.current;
+     if(!w||!h)return;
+     const scale=Math.min(w/900,h/710);
+     const next=[w/(2*scale),h/(2*scale)];
+     setFrame(previous=>previous.every((value,i)=>value===next[i])?previous:next);
+   }
+   const observer=new ResizeObserver(resize);
+   observer.observe(ref.current);resize();
+   return ()=>observer.disconnect();
+ },[]);
+ return {ref,halfWidth,halfHeight,viewBox:[-halfWidth,-halfHeight,2*halfWidth,2*halfHeight].join(' ')};
+}
+
+function addPreviewLights(scene){
+ const key=new T.DirectionalLight(0xfffaf4,1.45);
+ key.name='CubePreviewKey';
+ scene.add(key,new T.HemisphereLight(0xf2f6ff,0xb6b6bd,.8));
+}
+
+let previewEnvironment;
+function neutralPreviewEnvironment(){
+ if(previewEnvironment)return previewEnvironment;
+ const width=64,height=32,data=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const tone=Math.round(130+65*Math.sin(Math.PI*(y+.5)/height)+23*Math.cos(2*Math.PI*x/width));
+   const offset=4*(y*width+x);
+   data.set([tone,tone,tone,255],offset);
+ }
+ previewEnvironment=new T.DataTexture(data,width,height);
+ previewEnvironment.colorSpace=T.SRGBColorSpace;
+ previewEnvironment.mapping=T.EquirectangularReflectionMapping;
+ previewEnvironment.needsUpdate=true;
+ return previewEnvironment;
+}
+
 function Surface({model,camera,fallback,repairPreview}){
  const canvas=useRef(),renderer=useRef(),draw=useRef(null);
  draw.current=gl=>{
+   model.scene.environment??=neutralPreviewEnvironment();
+   const key=model.scene.children.find(light=>light.isDirectionalLight&&light.name==='CubePreviewKey');
+   if(key)key.position.set(-.55,.8,1).applyQuaternion(camera.quaternion);
    const render=()=>gl.render(model.scene,camera);
    if(repairPreview)drawGLBRepair(repairPreview,render);
    else render();
@@ -45,9 +87,9 @@ function Surface({model,camera,fallback,repairPreview}){
    const gl=renderer.current=new T.WebGLRenderer({canvas:el,context,alpha:true,antialias:true});
    gl.setPixelRatio(Math.min(devicePixelRatio,2));
    const resize=()=>{
-     const w=el.clientWidth,h=el.clientHeight,k=Math.min(w/900,h/710);
+     const w=el.clientWidth,h=el.clientHeight;
+     if(!w||!h)return;
      gl.setSize(w,h,false);
-     gl.setViewport((w-900*k)/2,(h-710*k)/2,900*k,710*k);
      draw.current(gl);
    };
    const observer=new ResizeObserver(resize);observer.observe(el);resize();
@@ -58,6 +100,7 @@ function Surface({model,camera,fallback,repairPreview}){
 }
 function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,setDims,locked,unit}){
  const drag=useRef(null),[angle,tilt,zoom,frame]=cam;
+ const {ref,halfWidth,halfHeight,viewBox}=useViewportFrame();
  const [active,setActive]=useState(null),[selected,select]=useState([]),[hover,over]=useState([]),[fallback,setFallback]=useState(false);
  const [w,hgt]=[900,710],box=bounds(verts);
  const model=React.useMemo(()=>{
@@ -65,8 +108,7 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
    geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(24),3));
    const material=new T.MeshStandardMaterial({color:0xb8bdc7,flatShading:true,side:T.DoubleSide,roughness:.86});
    const mesh=new T.Mesh(geometry,material);
-   const sun=new T.DirectionalLight(0xfffaf4,2.55);
-   sun.position.set(-2,6,4);scene.add(mesh,sun,new T.HemisphereLight(0xf2f6ff,0x828aa0,1.22));
+   scene.add(mesh);addPreviewLights(scene);
    return {scene,mesh,geometry,material,camera:new T.OrthographicCamera()};
  },[]);
  React.useEffect(()=>()=>{model.geometry.dispose();model.material.dispose()},[]);
@@ -78,13 +120,13 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
  const longest=Math.max(...dims);
  const scale=active?.scale??(frame?frame.scale*zoom:286*zoom*Math.max(.55,Math.min(1.07,longest**.3))/longest);
  const center=active?.center??frame?.center??box.getCenter(new V());
- Object.assign(camera,{left:-450/scale,right:450/scale,top:355/scale,bottom:-355/scale,near:.001,far:3000});
+ Object.assign(camera,{left:-halfWidth/scale,right:halfWidth/scale,top:halfHeight/scale,bottom:-halfHeight/scale,near:.001,far:3000});
  const view=new V(s*v,u,c*v),right=new V(c,0,-s),up=new V(-s*u,v,-c*u);
  camera.position.copy(center).addScaledVector(view,300);camera.lookAt(center);camera.updateProjectionMatrix();camera.updateMatrixWorld();
- const project=p=>{const a=p.clone().project(camera);return [a.x*450,-a.y*355]};
+ const project=p=>{const a=p.clone().project(camera);return [a.x*halfWidth,-a.y*halfHeight]};
  const pts=verts.map(project),ray=new T.Raycaster();
  function hit([x,y]){
-   ray.setFromCamera({x:x/450,y:-y/355},camera);
+   ray.setFromCamera({x:x/halfWidth,y:-y/halfHeight},camera);
    return ray.intersectObject(mesh,false)[0];
  }
  function visible(p){
@@ -167,8 +209,8 @@ function View({verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,s
    return h('g',{pointerEvents:'none',key:j},line(offset(p,24),offset(q,24),ink),...([p,q].map(a=>line(offset(a,18),offset(a,30),ink))),
     h('text',{x:(p[0]+q[0])/2+x*47,y:(p[1]+q[1])/2+y*47+5,fill:ink,fontSize:17,textAnchor:'middle'},format(dims[j]*units[unit])+' '+symbol[unit]));
  }
- const svg=(props,...children)=>h('svg',{className:'scene',viewBox:'-450 -355 900 710',...props},...children);
- return h('div',{className:'view'},
+ const svg=(props,...children)=>h('svg',{className:'scene',viewBox,...props},...children);
+ return h('div',{className:'view',ref},
    svg({style:{pointerEvents:'none'}},...gridLines),
    h(Surface,{model,camera,fallback:setFallback}),
    svg({tabIndex:0,'aria-label':'نمای سه‌بعدی مکعب',style:{cursor:hover.length||active?'move':'grab'},

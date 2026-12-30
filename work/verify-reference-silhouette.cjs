@@ -116,6 +116,7 @@ async function run(){
        await page.getByRole('heading',{name:'نمای سه‌بعدی'}).waitFor();
        await button('پیش‌نمایش حجم دورخط').click();
      }
+     let accepted=false;
      if(process.env.CUBE_VERIFY_GAME_ASSET){
        const game=panel.locator('details.reference-game');
        await game.locator('summary').click();
@@ -130,18 +131,26 @@ async function run(){
          assert.equal(await game.getByRole('button',{name:'دانلود بستهٔ Godot'}).count(),0);
          await game.getByLabel('بودجهٔ مدل نزدیک').fill('12000');
          await game.getByLabel('بودجهٔ مدل دور').fill('5000');
+         await button('تأیید حجم دورخط').click();
+         accepted=true;
+         assert.equal(await game.getByLabel('بودجهٔ مدل نزدیک').inputValue(),'12000');
        }
        await game.getByRole('button',{name:'بررسی بودجهٔ بازی'}).click();
        const exportGame=game.getByRole('button',{name:'دانلود بستهٔ Godot'});
        const outcome=exportGame.or(game.getByRole('alert'));
        await outcome.waitFor({timeout:120000});
        assert.equal(await exportGame.isVisible(),true,await game.innerText());
+       if(!accepted){
+         await button('تأیید حجم دورخط').click();
+         accepted=true;
+         assert.equal(await exportGame.isVisible(),true);
+       }
        const pending=page.waitForEvent('download');
        await exportGame.click();
        const delivery=await pending;
        await delivery.saveAs(resolve(root,fixture.name+'-game.zip'));
      }
-     await button('تأیید حجم دورخط').click();
+     if(!accepted)await button('تأیید حجم دورخط').click();
      const pending=page.waitForEvent('download',{timeout:90000});
      await page.getByRole('button',{name:'خروجی GLB',exact:true}).click();
      const download=await pending;

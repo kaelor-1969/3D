@@ -43,6 +43,16 @@ function triangleIndex(points,triangles){
      return node.children.some(search);
    }
    return search(tree);
+ },queryRay(ray,visit){
+   function search(node){
+     if(!ray.intersectsBox(node.box))return;
+     if(node.items){
+       for(const face of node.items)if(ray.intersectsBox(face.box))visit(face);
+       return;
+     }
+     for(const child of node.children)search(child);
+   }
+   search(tree);
  }};
  triangleIndexes.set(triangles,index);
  return index;

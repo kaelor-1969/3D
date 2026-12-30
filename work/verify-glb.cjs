@@ -360,7 +360,8 @@ const {chromium} = require('./browser-test.cjs');
     const view=page.getByLabel('نمای سه‌بعدی GLB');
     const coordinates=await view.evaluate(svg=>[[0,-.12,.6875],[0,.5625,0]].map(xyz=>{
       const point=new THREE.Vector3(...xyz).project(window.testModel.camera);
-      const pos=new DOMPoint(450*point.x,-355*point.y).matrixTransform(svg.getScreenCTM());
+      const frame=svg.viewBox.baseVal;
+      const pos=new DOMPoint(frame.width*point.x/2,-frame.height*point.y/2).matrixTransform(svg.getScreenCTM());
       return {x:Math.round(pos.x),y:Math.round(pos.y)};
     }));
     async function pixel({x,y}){
@@ -459,13 +460,14 @@ const {chromium} = require('./browser-test.cjs');
       const pick=await view.evaluate((svg,edge)=>{
         const points=edge.map(xyz=>{
           const p=new THREE.Vector3(...xyz).project(window.testModel.camera);
-          return [450*p.x,-355*p.y];
+          const [,,width,height]=svg.getAttribute('viewBox').split(' ').map(Number);
+          return [width*p.x/2,-height*p.y/2];
         });
         const buttons=Array.from(svg.querySelectorAll('.axis-choice'));
         const label=buttons.find(line=>{
           const a=['x1','y1'].map(k=>Number(line.getAttribute(k)));
           const b=['x2','y2'].map(k=>Number(line.getAttribute(k)));
-          const equal=(p,q)=>p.every((value,i)=>Math.abs(value-q[i])<1e-8);
+          const equal=(p,q)=>p.every((value,i)=>Math.abs(value-q[i])<1e-5);
           return (equal(a,points[0])&&equal(b,points[1]))||(equal(a,points[1])&&equal(b,points[0]));
         }).getAttribute('aria-label');
         const midpoint=new DOMPoint(

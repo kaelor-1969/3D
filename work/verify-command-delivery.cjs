@@ -53,7 +53,9 @@ async function run(){
    await question.waitFor();
    await submit('۲۰٪');
    await commands.getByText('کاهش ۲۰٪',{exact:true}).waitFor();
-   await submit('بررسی تداخل و سپس مش رو سبک‌تر کن بدون تداخل تازه و سپس خروجی GLB');
+   await commands.getByLabel('جلوگیری از تداخل تازه در فرمان کاهش').check();
+   assert.equal(await page.getByLabel('جلوگیری از تداخل تازه در کاهش مثلث',{exact:true}).isChecked(),true);
+   await submit('بررسی تداخل و سپس تعداد مثلث‌ها رو کم کن و سپس خروجی GLB');
    await question.waitFor();
    await commands.getByLabel('فرمان مدل').fill('۴');
    assert.equal(await question.isVisible(),true);

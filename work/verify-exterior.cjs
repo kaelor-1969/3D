@@ -30,8 +30,11 @@ const {chromium}=require('./browser-test.cjs');
    await guide.getByText(/درون یک قطعه ۴۵ · بین قطعه‌ها ۰/).waitFor();
    assert.equal(await stage.innerText(),'پیش‌نمایش');
    assert.equal(await button('واگرد آخرین اصلاح').isDisabled(),true);
+   await guide.getByText('تنظیمات بازسازی',{exact:true}).click();
+   await guide.getByLabel('روش ساخت پوسته').selectOption('grid');
    await rebuild.click();
-   await page.getByText(/اتصال پوستهٔ ورودی حفظ شد/).waitFor();
+   await page.getByText(/اتصال پوستهٔ ورودی حفظ شد/).waitFor({timeout:90000});
+   await page.getByText(/برجستگی‌های ریز روی سطح‌های تخت کمتر شدند/).waitFor();
    if(process.env.CUBE_TEST_DISABLE_WEBGPU){
      await page.getByText(/مسیر نمونه‌برداری CPU/).waitFor();
    }else if(process.env.CUBE_TEST_REQUIRE_WEBGPU){
