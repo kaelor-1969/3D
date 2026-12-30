@@ -938,6 +938,11 @@ function setHingeAngle(hinge,degrees){
  hinge.pivot.matrixWorldNeedsUpdate=true;
 }
 
+// Three.js uses safe, unique aliases for animation bindings. Retain glTF's
+// original names separately so applications outside Cube see the source names.
+const sourceGLTFNodeNames=new WeakMap();
+const generatedGLTFPrimitives=new WeakSet();
+
 async function loadGLB(file,withHinge=true) {
  let data=await file.arrayBuffer();
  const metadata=readGLBMetadata(data),{json}=metadata;
@@ -963,6 +968,13 @@ async function loadGLB(file,withHinge=true) {
  const loader=new GLTFLoader();
  const {scene:loaded,animations,parser}=await loader.parseAsync(data,'');
  verifyAnimationInput(json,loaded,animations,parser.associations);
+ loaded.traverse(node=>{
+   const association=parser.associations.get(node);
+   const index=association?.nodes;
+   const sourceName=json.nodes?.[index]?.name;
+   if(typeof sourceName==='string')sourceGLTFNodeNames.set(node,sourceName);
+   if(index===undefined&&association?.primitives!==undefined)generatedGLTFPrimitives.add(node);
+ });
  // GLTFLoader represents a glTF scene as a Group. Keep its children at scene level for export.
  const root=new T.Scene();
  root.name=loaded.name;
@@ -992,13 +1004,30 @@ function createImportedModel(name,root,animations=[],validation=null,withHinge=t
 async function encodeGLB({root,name,animations=[],copyright}){
  // Export the edited model tree. The preview scene also contains lights and hinge proxies.
  const exporter=new GLTFExporter();
- if(typeof copyright==='string')exporter.register(writer=>({
-   afterParse(){writer.json.asset.copyright=copyright}
+ let exportedNodes,missingUVs=false;
+ const usedNames=new Set();
+ root.traverse(node=>usedNames.add(sourceGLTFNodeNames.get(node)??node.name));
+ let nextPrimitive=1;
+ exporter.register(writer=>({
+   writeNode(node,definition){
+     if(sourceGLTFNodeNames.has(node))definition.name=sourceGLTFNodeNames.get(node);
+     else if(generatedGLTFPrimitives.has(node)){
+       // Mesh pieces created by the loader must not consume a source skeleton's name suffixes.
+       do{definition.name='CubePrimitive_'+nextPrimitive++;}while(usedNames.has(definition.name));
+       usedNames.add(definition.name);
+     }
+   },
+   afterParse(){
+     if(typeof copyright==='string')writer.json.asset.copyright=copyright;
+     exportedNodes=writer.nodeMap;
+     missingUVs=writer.json.meshes?.some(({primitives})=>
+       primitives.some(({attributes})=>attributes.TEXCOORD_0===undefined))??false;
+   }
  }));
  const binary=await exporter.parseAsync(root,{binary:true,onlyVisible:false,animations});
  const validation=await validateGLB(binary,name);
- verifyAnimationOutput(binary,root,animations);
- return {binary,validation};
+ verifyAnimationOutput(binary,root,animations,exportedNodes);
+ return {binary,validation,missingUVs};
 }
 
 function downloadBlob(blob,name){
@@ -1016,9 +1045,9 @@ function downloadBlob(blob,name){
 }
 
 async function downloadGLB(model){
- const {binary,validation}=await encodeGLB(model);
+ const {binary,validation,missingUVs}=await encodeGLB(model);
  downloadBlob(new Blob([binary],{type:'model/gltf-binary'}),model.name.replace(/\.(glb|obj|fbx)$/i,'')+'-export.glb');
- return validation;
+ return {validation,missingUVs};
 }
 
 function PartHighlight({model,part}) {

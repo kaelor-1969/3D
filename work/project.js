@@ -44,6 +44,8 @@ function meshSnapshotModel({model,meshes}){
  const cloneTree=source=>{
    const clone=source.clone(false);
    clone.uuid=source.uuid;
+   if(sourceGLTFNodeNames.has(source))sourceGLTFNodeNames.set(clone,sourceGLTFNodeNames.get(source));
+   if(generatedGLTFPrimitives.has(source))generatedGLTFPrimitives.add(clone);
    sourceToClone.set(source,clone);
    const state=meshes.get(source);
    if(state){

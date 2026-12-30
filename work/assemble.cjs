@@ -19,10 +19,10 @@ const loader = [
 const exporter = inlineAddon('exporters/GLTFExporter.js');
 const objectLoaders = ['OBJLoader','MTLLoader'].map(name=>
   'const '+name+'=(()=>{\n'+inlineAddon('loaders/'+name+'.js')+'\nreturn '+name+';})();').join('\n');
-const fbxLoader = 'const FBXLoader=(()=>{\n'+
-  'const fflate=(()=>{\n/*'+read(addons+'libs/fflate-license')+'*/\n'+read(addons+'libs/fflate.module.js')
+const compression = 'const fflate=(()=>{\n/*'+read(addons+'libs/fflate-license')+'*/\n'+read(addons+'libs/fflate.module.js')
     .replace(/^export \{[^}]*\};[ \t]*\r?$/gm,'').replace(/^export (?=(function|var|class|const|let) )/gm,'')+
-  '\nreturn {unzlibSync};})();\n'+
+  '\nreturn {unzlibSync,zipSync};})();\n';
+const fbxLoader = compression + 'const FBXLoader=(()=>{\n'+
   'const NURBSUtils=(()=>{\n'+inlineAddon('curves/NURBSUtils.js')+
   '\nreturn {calcBSplinePoint,calcNURBSDerivatives};})();\n'+
   'const NURBSCurve=(()=>{\n'+inlineAddon('curves/NURBSCurve.js').replace(/^import .*NURBSUtils.*;\r?$/m,'')+
@@ -53,5 +53,5 @@ const libraries = script('/*' + read('work/package/LICENSE') + '*/\n' + react) +
 const page = read('work/page.html')
   .replace('<!--LIBS-->', () => libraries)
   .replace('/* EDITOR_STYLES */', () => read('work/editor.css'))
-  .replace('<!--EDITOR-->', () => ['editor.js', 'glb-validation.js', 'glb.js', 'quality.js', 'repair-plan.js', 'collision.js', 'region.js', 'curved-region.js', 'large-hole.js', 'solid-repair.js', 'exterior-gpu.js', 'exterior-repair.js', 'exterior-simplify.js', 'open-shell.js', 'simplify.js', 'mesh-commands.js', 'model-files.js', 'project.js'].map(name=>read('work/'+name)).join('\n'));
+  .replace('<!--EDITOR-->', () => ['editor.js', 'glb-validation.js', 'glb.js', 'quality.js', 'repair-plan.js', 'collision.js', 'region.js', 'curved-region.js', 'large-hole.js', 'solid-repair.js', 'exterior-gpu.js', 'exterior-repair.js', 'exterior-simplify.js', 'open-shell.js', 'simplify.js', 'mesh-commands.js', 'model-files.js', 'reference-box.js', 'reference-silhouette.js', 'game-asset.js', 'humanoid-rig.js', 'project.js'].map(name=>read('work/'+name)).join('\n'));
 fs.writeFileSync(process.argv[2]??'outputs/Cube.html', page);

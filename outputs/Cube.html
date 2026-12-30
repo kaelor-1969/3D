@@ -159,6 +159,20 @@ input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;margin:0;cu
 .repair-actions button{font-size:12px;padding-inline:5px}
 .local-commands form{display:grid;gap:6px;margin-top:8px}
 .local-commands input[type=text]{min-width:0;width:100%}
+.reference-box form,.reference-box fieldset{display:grid;gap:8px;margin-top:8px;min-width:0}
+.reference-box fieldset{border:1px solid var(--line);border-radius:8px}
+.reference-box input:not([type=checkbox]){min-width:0;width:100%}
+.reference-dimensions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.reference-image{position:relative;width:fit-content;max-width:100%}
+.reference-image img{display:block;max-width:100%;max-height:220px;cursor:crosshair}
+.reference-image canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.reference-game[open]>*:not(summary){display:block;margin-block:7px}
+.humanoid-rig[open]>*:not(summary){display:block;margin-block:7px}
+.rig-plane{position:relative;max-width:260px;aspect-ratio:1;background:var(--field);cursor:crosshair}
+.rig-plane canvas{display:block;width:100%;height:100%;pointer-events:none}
+.rig-plane span{position:absolute;transform:translate(-50%,-50%);border-radius:100%;padding:0 5px;background:var(--panel);border:1px solid #a6ddd4;font-size:11px;pointer-events:none}
+.rig-plane span[data-current=true]{background:#ffe623;color:#171717}
+.reference-image span{position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#ffe623;color:#171717;border-radius:100%;padding:2px 5px;font-size:11px}
 .repair-result:empty{display:none}
 .repair-result{padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--field);font-size:12px}
 .manual-holes{display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
@@ -89499,7 +89513,6 @@ class MaterialCreator {
 
 
 return MTLLoader;})();
-const FBXLoader=(()=>{
 const fflate=(()=>{
 /*MIT License
 
@@ -92196,7 +92209,8 @@ function unzipSync(data, opts) {
     return files;
 }
 
-return {unzlibSync};})();
+return {unzlibSync,zipSync};})();
+const FBXLoader=(()=>{
 const NURBSUtils=(()=>{
 const {
 	Vector3,
@@ -110122,7 +110136,7 @@ function verifyAnimationInput(json,root,animations,associations){
  }
 }
 
-function verifyAnimationOutput(data,root,animations){
+function verifyAnimationOutput(data,root,animations,exportedNodes){
  const {json,binaryStart}=readGLBMetadata(data);
  const definitions=json.animations??[];
  const view=new DataView(data);
@@ -110151,7 +110165,7 @@ function verifyAnimationOutput(data,root,animations){
      const interpolation=track.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline?'CUBICSPLINE':
        track.getInterpolation()===T.InterpolateDiscrete?'STEP':'LINEAR';
      if(!node||channel.target.path!==paths[binding.propertyName]||channel.target.node===undefined||
-       (node.name&&json.nodes[channel.target.node]?.name!==node.name)||sampler.interpolation!==interpolation||
+       channel.target.node!==exportedNodes.get(node)||sampler.interpolation!==interpolation||
        !readMatches(sampler.input,track.times)||!readMatches(sampler.output,track.values))fail();
    }
  }
@@ -111097,6 +111111,11 @@ function setHingeAngle(hinge,degrees){
  hinge.pivot.matrixWorldNeedsUpdate=true;
 }
 
+// Three.js uses safe, unique aliases for animation bindings. Retain glTF's
+// original names separately so applications outside Cube see the source names.
+const sourceGLTFNodeNames=new WeakMap();
+const generatedGLTFPrimitives=new WeakSet();
+
 async function loadGLB(file,withHinge=true) {
  let data=await file.arrayBuffer();
  const metadata=readGLBMetadata(data),{json}=metadata;
@@ -111122,6 +111141,13 @@ async function loadGLB(file,withHinge=true) {
  const loader=new GLTFLoader();
  const {scene:loaded,animations,parser}=await loader.parseAsync(data,'');
  verifyAnimationInput(json,loaded,animations,parser.associations);
+ loaded.traverse(node=>{
+   const association=parser.associations.get(node);
+   const index=association?.nodes;
+   const sourceName=json.nodes?.[index]?.name;
+   if(typeof sourceName==='string')sourceGLTFNodeNames.set(node,sourceName);
+   if(index===undefined&&association?.primitives!==undefined)generatedGLTFPrimitives.add(node);
+ });
  // GLTFLoader represents a glTF scene as a Group. Keep its children at scene level for export.
  const root=new T.Scene();
  root.name=loaded.name;
@@ -111151,13 +111177,30 @@ function createImportedModel(name,root,animations=[],validation=null,withHinge=t
 async function encodeGLB({root,name,animations=[],copyright}){
  // Export the edited model tree. The preview scene also contains lights and hinge proxies.
  const exporter=new GLTFExporter();
- if(typeof copyright==='string')exporter.register(writer=>({
-   afterParse(){writer.json.asset.copyright=copyright}
+ let exportedNodes,missingUVs=false;
+ const usedNames=new Set();
+ root.traverse(node=>usedNames.add(sourceGLTFNodeNames.get(node)??node.name));
+ let nextPrimitive=1;
+ exporter.register(writer=>({
+   writeNode(node,definition){
+     if(sourceGLTFNodeNames.has(node))definition.name=sourceGLTFNodeNames.get(node);
+     else if(generatedGLTFPrimitives.has(node)){
+       // Mesh pieces created by the loader must not consume a source skeleton's name suffixes.
+       do{definition.name='CubePrimitive_'+nextPrimitive++;}while(usedNames.has(definition.name));
+       usedNames.add(definition.name);
+     }
+   },
+   afterParse(){
+     if(typeof copyright==='string')writer.json.asset.copyright=copyright;
+     exportedNodes=writer.nodeMap;
+     missingUVs=writer.json.meshes?.some(({primitives})=>
+       primitives.some(({attributes})=>attributes.TEXCOORD_0===undefined))??false;
+   }
  }));
  const binary=await exporter.parseAsync(root,{binary:true,onlyVisible:false,animations});
  const validation=await validateGLB(binary,name);
- verifyAnimationOutput(binary,root,animations);
- return {binary,validation};
+ verifyAnimationOutput(binary,root,animations,exportedNodes);
+ return {binary,validation,missingUVs};
 }
 
 function downloadBlob(blob,name){
@@ -111175,9 +111218,9 @@ function downloadBlob(blob,name){
 }
 
 async function downloadGLB(model){
- const {binary,validation}=await encodeGLB(model);
+ const {binary,validation,missingUVs}=await encodeGLB(model);
  downloadBlob(new Blob([binary],{type:'model/gltf-binary'}),model.name.replace(/\.(glb|obj|fbx)$/i,'')+'-export.glb');
- return validation;
+ return {validation,missingUVs};
 }
 
 function PartHighlight({model,part}) {
@@ -113913,14 +113956,29 @@ function applySimplification(model,plan){
 }
 
 // Commands take the current imported model and explicit operation parameters.
-// Results are a report, a candidate to review, or a user-facing error.
+// Results describe a read-only inspection, a preview, a delivery, or an error.
 function meshCommandError(error){return {kind:'error',error}}
 
 const meshCommandUnavailable='این فرمان در وضعیت فعلی مدل قابل اجرا نیست.';
 
-function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
+function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress,internalModel}){
+ if(command.action==='import')return {kind:'fileSelection'};
+ if(command.action==='export'){
+   const source=model??internalModel;
+   if(!source)return meshCommandError('ابتدا یک مدل وارد کنید.');
+   return downloadGLB(source).then(delivery=>({kind:'download',...delivery}));
+ }
  if(!model)return meshCommandError('ابتدا یک مدل وارد کنید.');
  const {analysis}=model;
+ if(command.action==='inspectAnimation'){
+   const bones=new Set(),morphs=new Set();
+   for(const {mesh} of analysis.meshes){
+     for(const bone of mesh.skeleton?.bones??[])bones.add(bone);
+     for(const name of Object.keys(mesh.morphTargetDictionary??{}))morphs.add(name);
+   }
+   return {kind:'animationReport',boneCount:bones.size,morphs:[...morphs],
+     clips:(model.animations??[]).map(({name,duration,tracks})=>({name,duration,trackCount:tracks.length}))};
+ }
  if(command.action==='scan'){
    if(model.hinge)return meshCommandError(meshCommandUnavailable);
    return inspectMeshIntersections(analysis,onProgress).then(report=>({kind:'report',report}));
@@ -113932,6 +113990,8 @@ function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
    if(budget===undefined)return meshCommandError('چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟');
    if(!Number.isSafeInteger(budget)||budget<1||budget>=analysis.triangleCount)
      return meshCommandError('تعداد هدف باید دست‌کم یک و کمتر از تعداد فعلی مثلث‌ها باشد.');
+   if(preserveContacts&&analysis.meshes.some(owner=>owner.deformed))
+     return meshCommandError('جلوگیری از تداخل تازه برای مش اسکلت‌دار یا دارای تغییر شکل رأسی در دسترس نیست.');
    return prepareMeshSimplification(model,budget,preserveContacts);
  }
  if(command.action==='repair')return prepareMeshRepairCommand(command,model,scan,zone,selectedHole);
@@ -113941,8 +114001,7 @@ function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
 async function prepareMeshSimplification(model,budget,preserveContacts){
  await MeshoptSimplifier.ready;
  if(!MeshoptSimplifier.supported)return meshCommandError('پیش‌نمایش کاهش مثلث در این مرورگر در دسترس نیست.');
- const protect=preserveContacts&&!model.analysis.meshes.some(owner=>owner.deformed);
- const plan=protect?await previewProtectedSimplification(model,budget):simplifyGLBPlan(model,budget);
+ const plan=preserveContacts?await previewProtectedSimplification(model,budget):simplifyGLBPlan(model,budget);
  return plan.error?meshCommandError(plan.error):{kind:'simplification',plan};
 }
 
@@ -114128,12 +114187,16 @@ function parseLocalMeshCommand(input){
    return {question:'مدل برای کدام کاربرد آماده شود؟ یک کاربرد را مشخص کنید.'};
  }
  const commands=new Map([
+   ['وارد کردن مدل','import'],['وارد کردن glb','import'],
+   ['بررسی انیمیشن','inspectAnimation'],['بررسی اسکلت و انیمیشن','inspectAnimation'],
+   ['خروجی glb','export'],['دریافت glb','export'],
    ['بررسی تداخل','scan'],['بررسی تداخل سطوح','scan'],['تحلیل تداخل','scan'],
    ['واگرد','undo'],['بازانجام','redo'],['یک مرحله برگرد','undo'],['برگرد به مرحله قبل','undo'],
    ['اصلاح قبلی رو برگردون','undo'],['دوباره انجام بده','redo'],
    ['بررسی خودتقاطع','scan'],['تداخل ها رو نشون بده','scan']
  ]);
- if(commands.has(command))return {action:commands.get(command)};
+ const namedAction=commands.get(command.replace(/GLB/gi,'glb'));
+ if(namedAction)return {action:namedAction};
  const repair=command.replace(/^پیش نمایش /,'');
  if(/^(?:اصلاح خودکار|ترمیم خودکار|رفع خودکار ایرادها)$/.test(repair))return {action:'repair',method:'automatic'};
  if(repair==='پاک سازی هندسه')return {action:'repair',method:'cleanup'};
@@ -114150,6 +114213,11 @@ function parseLocalMeshCommand(input){
    return {action:'scan'};
  if(repair==='حذف مثلث های تکراری'||/^(?:(?:مثلث های|وجه های|سطح های) تکراری|تکراری ها)(?: را| رو)? (?:حذف کن|پاک کن|بردار)$/.test(repair))
    return {action:'repair',method:'duplicates'};
+ const protectedReduction=repair.match(/^(.+) بدون تداخل تازه$/);
+ if(protectedReduction){
+   const step=parseLocalMeshCommand(protectedReduction[1]);
+   return step?.action==='simplify'?{...step,preserveContacts:true}:null;
+ }
  const budget=repair.match(/^(?:کاهش(?: تعداد)?(?: مثلث(?: ها)?)? به ([0-9٬,]+) مثلث|(?:تعداد )?مثلث ها(?: را| رو)? (?:به|تا) ([0-9٬,]+)(?: مثلث)? (?:برسان|کم کن|کاهش بده))$/);
  if(budget){
    const count=Number((budget[1]??budget[2]).replace(/[٬,]/g,''));
@@ -114160,7 +114228,7 @@ function parseLocalMeshCommand(input){
  const percentage=command.match(/^(?:(?:مدل|مش|مثلث ها|تعداد مثلث ها)(?: را| رو)? )?([0-9]{1,2})\s*(?:درصد|[%٪]) (?:سبک(?: تر)? کن|کم کن|کاهش بده)$/)?.[1];
  if(percentage&&Number(percentage)>0)return {action:'simplify',ratio:1-Number(percentage)/100};
  if(repair==='کاهش مثلث'||/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(repair))
-   return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟'};
+   return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟ مثلاً «۲۰٪» یا «۴۰۹۲» مثلث.'};
  if(/^(?:ترمیم|بستن سوراخ|ترمیم سوراخ)$/.test(repair)||/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(repair))
    return {action:'repair',question:'کدام ناحیه باید اصلاح شود؟ شمارهٔ سوراخ یا روش ترمیم را مشخص کنید.'};
  return null;
@@ -114185,6 +114253,8 @@ function clarifyMeshCommand(input,action){
  if(parsed?.action===action&&!parsed.question)return parsed;
  if(action==='simplify'){
    if(/^[0-9]{1,2}\s*(?:درصد|[%٪])$/.test(answer))return parseLocalMeshCommand(answer+' کم کن');
+   if(/^(?:[0-9]+|[0-9]{1,3}(?:[٬,][0-9]{3})+)$/.test(answer))
+     return parseLocalMeshCommand('کاهش به '+answer+' مثلث');
    if(/^[0-9٬,]+ مثلث$/.test(answer))return parseLocalMeshCommand('کاهش به '+answer);
  }
  if(action==='repair'&&/^سوراخ [1-9][0-9]*$/.test(answer))return parseLocalMeshCommand('ترمیم '+answer);
@@ -114199,6 +114269,7 @@ function meshCommandLabel(step){
    exterior:'پیش‌نمایش بازسازی پوستهٔ بیرونی','open-shell':'پیش‌نمایش ضخیم‌کردن مش باز'
  }[step.method];
  return {scan:'بررسی تداخل',simplify:'پیش‌نمایش کاهش مثلث',undo:'واگرد',redo:'بازانجام',
+   import:'وارد کردن مدل',inspectAnimation:'بررسی اسکلت و انیمیشن',export:'خروجی GLB',
    usage:'نمایش راهنمای کاربرد',suggestUsage:'پیشنهاد کاربرد مدل'}[step.action];
 }
 
@@ -114377,6 +114448,744 @@ async function repairModelBatch(files,onResult){
  return results;
 }
 
+function referenceFaceTexture(image,points){
+ const [a,b,c,d]=points;
+ const cross=(p,q,r)=>(q.x-p.x)*(r.y-q.y)-(q.y-p.y)*(r.x-q.x);
+ if(points.some((p,i)=>cross(p,points[(i+1)%4],points[(i+2)%4])<=0.0001)){
+   throw new Error('گوشه‌های هر نما را از بالا چپ، به ترتیب ساعت‌گرد و روی یک وجه مستطیلی بزنید.');
+ }
+ const dx1=b.x-c.x,dx2=d.x-c.x,dx3=a.x-b.x+c.x-d.x;
+ const dy1=b.y-c.y,dy2=d.y-c.y,dy3=a.y-b.y+c.y-d.y;
+ const determinant=dx1*dy2-dx2*dy1;
+ const g=(dx3*dy2-dx2*dy3)/determinant,j=(dx1*dy3-dx3*dy1)/determinant;
+ const source=document.createElement('canvas');
+ const scale=Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight));
+ source.width=Math.max(1,Math.round(image.naturalWidth*scale));
+ source.height=Math.max(1,Math.round(image.naturalHeight*scale));
+ const input=source.getContext('2d',{willReadFrequently:true});
+ input.drawImage(image,0,0,source.width,source.height);
+ const pixels=input.getImageData(0,0,source.width,source.height).data;
+ const canvas=document.createElement('canvas');
+ canvas.width=canvas.height=512;
+ const context=canvas.getContext('2d');
+ const output=context.createImageData(canvas.width,canvas.height);
+ for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+   const u=(x+.5)/canvas.width,v=(y+.5)/canvas.height;
+   const w=1+g*u+j*v;
+   const px=(a.x+(b.x*(1+g)-a.x)*u+(d.x*(1+j)-a.x)*v)/w;
+   const py=(a.y+(b.y*(1+g)-a.y)*u+(d.y*(1+j)-a.y)*v)/w;
+   const sx=T.MathUtils.clamp(Math.floor(px*source.width),0,source.width-1);
+   const sy=T.MathUtils.clamp(Math.floor(py*source.height),0,source.height-1);
+   const offset=(sy*source.width+sx)*4,index=(y*canvas.width+x)*4;
+   // A reference photo supplies color for an opaque face.
+   for(let channel=0;channel<3;channel++){
+     output.data[index+channel]=T.MathUtils.lerp(175,pixels[offset+channel],pixels[offset+3]/255);
+   }
+   output.data[index+3]=255;
+ }
+ context.putImageData(output,0,0);
+ const texture=new T.CanvasTexture(canvas);
+ texture.colorSpace=T.SRGBColorSpace;
+ return texture;
+}
+
+function createReferenceBox(dimensions,front,right){
+ const [width,height,depth]=dimensions;
+ const frontMap=referenceFaceTexture(front.image,front.points);
+ let rightMap;
+ try{rightMap=referenceFaceTexture(right.image,right.points)}
+ catch(error){frontMap.dispose();throw error}
+ const plain=new T.MeshStandardMaterial({color:0x9b9b9b,roughness:.85});
+ const photo=map=>new T.MeshStandardMaterial({map,roughness:.85});
+ const mesh=new T.Mesh(new T.BoxGeometry(width,height,depth),[photo(rightMap),plain,plain,plain,photo(frontMap),plain]);
+ mesh.name='ReferenceBox';
+ mesh.position.y=height/2;
+ const root=new T.Group();
+ root.add(mesh);
+ return createImportedModel('ReferenceBox.glb',root,[],null,false);
+}
+
+function ReferenceOutline({points,projection}){
+ const ref=React.useRef(null);
+ React.useEffect(()=>{
+   const canvas=ref.current,context=canvas.getContext('2d');
+   const size=canvas.width;
+   context.clearRect(0,0,size,size);
+   if(projection){
+     const coords=projection.points.map(point=>projection.project(point).map(value=>value*size));
+     const mask=context.createImageData(size,size);
+     for(const [a,b,c] of projection.triangles){
+       const [x,y]=coords[a],[bx,by]=coords[b],[cx,cy]=coords[c];
+       const area=(bx-x)*(cy-y)-(by-y)*(cx-x);
+       if(Math.abs(area)<.0001)continue;
+       const left=Math.max(0,Math.floor(Math.min(x,bx,cx))),right=Math.min(size-1,Math.floor(Math.max(x,bx,cx)));
+       const top=Math.max(0,Math.floor(Math.min(y,by,cy))),bottom=Math.min(size-1,Math.floor(Math.max(y,by,cy)));
+       for(let py=top;py<=bottom;py++)for(let px=left;px<=right;px++){
+         const u=((bx-x)*(py+.5-y)-(by-y)*(px+.5-x))/area;
+         const v=((cx-bx)*(py+.5-by)-(cy-by)*(px+.5-bx))/area;
+         const w=1-u-v;
+         if(Math.min(u,v,w)>=-1e-6){
+           const i=(py*size+px)*4;
+           mask.data[i+1]=210;mask.data[i+2]=174;mask.data[i+3]=115;
+         }
+       }
+     }
+     context.putImageData(mask,0,0);
+   }
+   if(points.length>1){
+     context.beginPath();
+     for(const point of points)context.lineTo(point.x*size,point.y*size);
+     if(points.length>2)context.closePath();
+     context.strokeStyle='#ffe623';context.lineWidth=3;context.stroke();
+   }
+ },[points,projection]);
+ return h('canvas',{ref,width:512,height:512,'aria-hidden':true,
+   'data-projected-model':Boolean(projection)});
+}
+
+function ReferenceImage({label,value,setValue,disabled,contour=false,projection}){
+ const [source,setSource]=React.useState(null),[failed,setFailed]=React.useState(false);
+ const url=source?.file===value.file?source?.url:null;
+ React.useEffect(()=>{
+   setFailed(false);
+   if(!value.file)return;
+   const next=URL.createObjectURL(value.file);
+   setSource({file:value.file,url:next});
+     return ()=>URL.revokeObjectURL(next);
+ },[value.file]);
+ return h('fieldset',{disabled},
+   h('legend',null,label),
+   h('label',null,'فایل '+label,h('input',{type:'file',accept:'.png,.jpg,.jpeg,.webp',
+     onChange:event=>{
+       const file=event.target.files[0];
+       event.target.value='';
+       if(file)setValue({file,points:[],image:null});
+     }})),
+   url&&h('div',{className:'reference-image',dir:'ltr'},
+     h('img',{src:url,alt:label,draggable:false,
+       onLoad:event=>setValue({...value,image:event.currentTarget}),
+       onError:()=>setFailed(true),
+       onClick:event=>{
+         if(disabled||!value.image||value.points.length===(contour?96:4))return;
+         const box=event.currentTarget.getBoundingClientRect();
+         const x=(event.clientX-box.left)/box.width,y=(event.clientY-box.top)/box.height;
+         setValue({...value,points:[...value.points,{x,y}]});
+       }}),
+     contour&&h(ReferenceOutline,{points:value.points,projection}),
+     value.points.map(({x,y},i)=>h('span',{key:i,'aria-hidden':true,
+       style:{left:x*100+'%',top:y*100+'%'}},format(i+1)))),
+   failed&&h('small',{role:'alert'},'تصویر باز نشد. یک تصویر PNG، JPEG یا WebP انتخاب کنید.'),
+   contour&&value.points.length>0&&h('button',{type:'button',
+     onClick:()=>setValue({...value,points:value.points.slice(0,-1)})},'حذف نقطهٔ آخر'),
+   value.points.length>0&&h('button',{type:'button',onClick:()=>setValue({...value,points:[]})},'پاک‌کردن گوشه‌ها'));
+}
+
+function ReferenceDimensions({disabled}){
+ return h('div',{className:'reference-dimensions'},
+   [['width','عرض'],['height','ارتفاع'],['depth','عمق']].map(([name,label])=>
+     h('label',{key:name},label+' (متر)',h('input',{name,type:'number',dir:'ltr',min:.001,max:100,step:'any',required:true,disabled}))));
+}
+
+function ReferenceBoxForm({busy,preview,onPreview,onCancel,onAccept}){
+ const [front,setFront]=React.useState({points:[]}),[right,setRight]=React.useState({points:[]});
+ const [error,setError]=React.useState('');
+ const disabled=busy||Boolean(preview);
+ function submit(event){
+   event.preventDefault();
+   if(disabled)return;
+   const values=new FormData(event.currentTarget);
+   const sizes=['width','height','depth'].map(name=>Number(values.get(name)));
+   if(!sizes.every(size=>Number.isFinite(size)&&size>=.001&&size<=100)){
+     setError('هر اندازه را بین ۰٫۰۰۱ و ۱۰۰ متر وارد کنید.');return;
+   }
+   setError('');
+   try{onPreview(createReferenceBox(sizes,front,right))}
+   catch(error){setError(error.message||'پیش‌نمایش ساخته نشد.')}
+ }
+ return h('details',{className:'reference-box'},
+   h('summary',null,'ساخت جعبه از دو نما'),
+   h('form',{onSubmit:submit},
+     h('small',null,'از جلو و راست جعبه عکس بدهید. در هر تصویر چهار گوشهٔ همان وجه را از بالا چپ به ترتیب ساعت‌گرد انتخاب کنید.'),
+     h(ReferenceImage,{label:'نمای روبه‌رو',value:front,setValue:setFront,disabled}),
+     h(ReferenceImage,{label:'نمای راست',value:right,setValue:setRight,disabled}),
+     h(ReferenceDimensions,{disabled}),
+     error&&h('p',{role:'alert'},error),
+     preview?h(React.Fragment,null,
+       h('small',{role:'status'},'پیش‌نمایش آماده است. تصویرها روی روبه‌رو و راست قرار گرفتند. چهار وجه دیگر خنثی‌اند.'),
+       h('div',{className:'repair-actions'},
+         h('button',{className:'primary',type:'button',onClick:onAccept},'تأیید مدل مرجع'),
+         h('button',{type:'button',onClick:onCancel},'لغو مدل مرجع'))):
+       h('button',{type:'submit',disabled:disabled||!front.image||!right.image||
+         front.points.length!==4||right.points.length!==4},'پیش‌نمایش مدل مرجع')));
+}
+
+function silhouetteSource({image,points}){
+ const canvas=document.createElement('canvas');
+ const scale=Math.min(1,768/Math.max(image.naturalWidth,image.naturalHeight));
+ canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+ canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+ const context=canvas.getContext('2d',{willReadFrequently:true});
+ context.drawImage(image,0,0,canvas.width,canvas.height);
+ const {width,height}=canvas;
+ let alpha,bounds;
+ if(points.length){
+   if(points.length<3)throw new Error('برای دورخط دستی دست‌کم سه نقطه لازم است.');
+   const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x));
+   const minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
+   bounds={minX,minY,maxX,maxY};
+   let area=0;
+   for(let i=0;i<points.length;i++){
+     const a=points[i],b=points[(i+1)%points.length];
+     area+=a.x*b.y-a.y*b.x;
+     if(Math.hypot(a.x-b.x,a.y-b.y)<.001)throw new Error('دو نقطهٔ دورخط بیش از حد نزدیک‌اند.');
+     for(let j=i+2;j<points.length;j++){
+       if(i===0&&j===points.length-1)continue;
+       const c=points[j],d=points[(j+1)%points.length];
+       const cross=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+       const intersects=(p,q,r,s)=>{
+         const v=cross(p,q,r),w=cross(p,q,s);
+         return v===0||w===0||Math.sign(v)!==Math.sign(w);
+       };
+       const overlaps=(axis)=>Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],d[axis]))<=
+         Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],d[axis]));
+       if(overlaps('x')&&overlaps('y')&&intersects(a,b,c,d)&&intersects(c,d,a,b))
+         throw new Error('خط دور جسم نباید از خودش عبور کند.');
+     }
+   }
+   if(Math.abs(area)<.0001)throw new Error('دورخط مساحت قابل استفاده ندارد.');
+ }else{
+   alpha=context.getImageData(0,0,width,height).data;
+   let left=width,right=-1,top=height,bottom=-1,transparent=false;
+   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+     if(alpha[(y*width+x)*4+3]<128){transparent=true;continue}
+     left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+   }
+   if(!transparent||right<=left||bottom<=top)
+     throw new Error('در هر نما دورخط را مشخص کنید یا تصویری با پس‌زمینهٔ شفاف و جسم قابل مشاهده بدهید.');
+   bounds={minX:left/width,maxX:(right+1)/width,minY:top/height,maxY:(bottom+1)/height};
+ }
+ const spanX=bounds.maxX-bounds.minX,spanY=bounds.maxY-bounds.minY;
+ if(spanX<.005||spanY<.005)throw new Error('محدودهٔ جسم در تصویر خیلی کوچک است.');
+ function pixel(u,v){
+   return [bounds.minX+u*spanX,bounds.minY+(1-v)*spanY];
+ }
+ function field(u,v,widthMeters,heightMeters,cell){
+   const [x,y]=pixel(u,v);
+   if(alpha){
+     const px=x*width-.5,py=y*height-.5,ix=Math.floor(px),iy=Math.floor(py);
+     const at=(i,j)=>i<0||j<0||i>=width||j>=height?0:alpha[(j*width+i)*4+3]/255;
+     const blend=T.MathUtils.lerp;
+     const coverage=blend(blend(at(ix,iy),at(ix+1,iy),px-ix),blend(at(ix,iy+1),at(ix+1,iy+1),px-ix),py-iy);
+     return Math.min((coverage-.5)*cell,.5*cell,u*widthMeters,(1-u)*widthMeters,v*heightMeters,(1-v)*heightMeters);
+   }
+   let inside=false,nearest=Infinity;
+   const sx=widthMeters/spanX,sy=heightMeters/spanY;
+   for(let i=0;i<points.length;i++){
+     const a=points[i],b=points[(i+1)%points.length];
+     if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;
+     const dx=(b.x-a.x)*sx,dy=(b.y-a.y)*sy,rx=(x-a.x)*sx,ry=(y-a.y)*sy;
+     const t=T.MathUtils.clamp((rx*dx+ry*dy)/(dx*dx+dy*dy),0,1);
+     nearest=Math.min(nearest,Math.hypot(rx-t*dx,ry-t*dy));
+   }
+   return inside?nearest:-nearest;
+ }
+ // The material has a solid fallback for transparent pixels near the edge.
+ context.globalCompositeOperation='destination-over';
+ context.fillStyle='#9b9b9b';
+ context.fillRect(0,0,width,height);
+ return {canvas,field,pixel};
+}
+
+function silhouetteRanges(samples,origin,cell){
+ const ranges=[];
+ for(let i=1;i<samples.length;i++){
+   const a=samples[i-1],b=samples[i];
+   if((a>0)===(b>0))continue;
+   const at=origin+cell*(i-1+a/(a-b));
+   if(b>0)ranges.push([at]);else ranges.at(-1).push(at);
+ }
+ return ranges;
+}
+
+function createReferenceSilhouette([width,height,depth],frontView,rightView,round,resolution=48){
+ const front=silhouetteSource(frontView),right=silhouetteSource(rightView);
+ const cell=Math.max(width,height,depth)/resolution;
+ if(Math.min(width,height,depth)<2*cell)throw new Error('یکی از ابعاد برای دقت این پیش‌نمایش بیش از حد باریک است.');
+ const ox=-width/2-1.37*cell,oy=-1.37*cell,oz=-depth/2-1.37*cell;
+ const nx=Math.ceil(width/cell)+4,ny=Math.ceil(height/cell)+4,nz=Math.ceil(depth/cell)+4,layer=nx*ny;
+ const grid={nx,ny,nz,layer,offsets:[0,1,nx,nx+1,layer,layer+1,layer+nx,layer+nx+1],
+   coordinate:i=>[ox+(i%nx)*cell,oy+(Math.floor(i/nx)%ny)*cell,oz+Math.floor(i/layer)*cell]};
+ const values=new Float32Array(layer*nz),rows=[];
+ for(let y=0;y<ny;y++){
+   const v=(oy+y*cell)/height;
+   const a=Array.from({length:nx},(_,x)=>front.field(.5+(ox+x*cell)/width,v,width,height,cell));
+   const b=Array.from({length:nz},(_,z)=>right.field(.5-(oz+z*cell)/depth,v,depth,height,cell));
+   const xr=silhouetteRanges(a,ox,cell),zr=silhouetteRanges(b,oz,cell);
+   if(round&&(xr.length>1||zr.length>1))throw new Error('مقطع بیضی به یک بازهٔ پیوسته در هر ارتفاع نیاز دارد. قالب «اشتراک دو نما» را انتخاب کنید.');
+   const row={x:xr.at(-1)?.[1],z:zr.at(-1)?.[1]};
+   if(round&&xr.length&&zr.length){
+     const [x0,x1]=xr[0],[z0,z1]=zr[0];
+     Object.assign(row,{cx:(x0+x1)/2,cz:(z0+z1)/2,rx:(x1-x0)/2,rz:(z1-z0)/2});
+   }
+   rows.push(row);
+   for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+     let value=Math.min(a[x],b[z]);
+     if(round&&row.rx&&row.rz){
+       const distance=Math.hypot((ox+x*cell-row.cx)/row.rx,(oz+z*cell-row.cz)/row.rz);
+       value=Math.min(value,(1-distance)*Math.min(row.rx,row.rz));
+     }
+     values[x+y*nx+z*layer]=Math.abs(value)<cell*1e-6?-cell*1e-6:value;
+   }
+ }
+ const {vertProperties,triVerts}=triangulateExteriorGrid(grid,values);
+ if(!triVerts.length)throw new Error('از این دو دورخط حجم قابل استفاده ساخته نشد.');
+ const geometry=new T.BufferGeometry();
+ const sourcePositions=new T.BufferAttribute(vertProperties,3);
+ geometry.setAttribute('position',sourcePositions);geometry.setIndex(new T.BufferAttribute(triVerts,1));
+ geometry.computeVertexNormals();
+ const sourceNormals=geometry.getAttribute('normal');
+ const groups=[[],[],[],[],[]];
+ const a=new V(),b=new V(),c=new V(),normal=new V(),center=new V();
+ for(let i=0;i<triVerts.length;i+=3){
+   const ids=triVerts.subarray(i,i+3);
+   a.fromBufferAttribute(sourcePositions,ids[0]);b.fromBufferAttribute(sourcePositions,ids[1]);
+   c.fromBufferAttribute(sourcePositions,ids[2]);
+   center.copy(a).add(b).add(c).multiplyScalar(1/3);
+   normal.copy(b).sub(a).cross(c.sub(a)).normalize();
+   const row=rows[T.MathUtils.clamp(Math.round((center.y-oy)/cell),0,ny-1)];
+   let frontDepth=row.z,rightDepth=row.x;
+   if(round&&row.rx&&row.rz){
+     frontDepth=row.cz+row.rz*Math.sqrt(Math.max(0,1-((center.x-row.cx)/row.rx)**2));
+     rightDepth=row.cx+row.rx*Math.sqrt(Math.max(0,1-((center.z-row.cz)/row.rz)**2));
+   }
+   const hasFront=normal.z>.25&&Math.abs(center.z-frontDepth)<2*cell;
+   const hasRight=normal.x>.25&&Math.abs(center.x-rightDepth)<2*cell;
+   const absX=Math.abs(normal.x),absY=Math.abs(normal.y),absZ=Math.abs(normal.z);
+   const projectionAxis=absX>=absY&&absX>=absZ?2:absY>=absZ?3:4;
+   const slot=hasFront&&(!hasRight||normal.z>=normal.x)?0:hasRight?1:projectionAxis;
+   groups[slot].push(...ids);
+ }
+ const positions=[],normals=[],uv=[],indices=[],materials=[],remap=new Map();
+ function photo(source){
+   const map=new T.CanvasTexture(source.canvas);map.colorSpace=T.SRGBColorSpace;
+   return new T.MeshStandardMaterial({map,roughness:.85});
+ }
+ let neutralGroup;
+ for(const [slot,faces] of groups.entries()){
+   if(!faces.length)continue;
+   if(slot>=2&&neutralGroup)neutralGroup.count+=faces.length;
+   else{
+     geometry.addGroup(indices.length,faces.length,materials.length);
+     materials.push(slot===0?photo(front):slot===1?photo(right):new T.MeshStandardMaterial({color:0x9b9b9b,roughness:.85}));
+     if(slot>=2)neutralGroup=geometry.groups.at(-1);
+   }
+   for(const id of faces){
+     const key=id*groups.length+slot;
+     if(!remap.has(key)){
+       remap.set(key,positions.length/3);
+       a.fromBufferAttribute(sourcePositions,id);normal.fromBufferAttribute(sourceNormals,id);
+       positions.push(a.x,a.y,a.z);normals.push(normal.x,normal.y,normal.z);
+       const x=.5+a.x/width,y=a.y/height,z=.5-a.z/depth;
+       const coordinates=slot===0?front.pixel(x,y):slot===1?right.pixel(z,y):
+         slot===2?[z,1-y]:slot===3?[x,z]:[x,1-y];
+       uv.push(T.MathUtils.clamp(coordinates[0],0,1),T.MathUtils.clamp(1-coordinates[1],0,1));
+     }
+     indices.push(remap.get(key));
+   }
+ }
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ geometry.setIndex(indices);
+ const mesh=new T.Mesh(geometry,materials),root=new T.Group();
+ mesh.name='ReferenceSilhouette';root.add(mesh);
+ const model=createImportedModel('ReferenceSilhouette.glb',root,[],null,false);
+ return {model,comparison:[{project:p=>front.pixel(.5+p.x/width,p.y/height),points:model.analysis.points,triangles:model.analysis.triangles},
+   {project:p=>right.pixel(.5-p.z/depth,p.y/height),points:model.analysis.points,triangles:model.analysis.triangles}]};
+}
+
+function ReferenceSilhouetteForm({busy,preview,model,onPreview,onCancel,onAccept}){
+ const [front,setFront]=React.useState({points:[]}),[right,setRight]=React.useState({points:[]});
+ const [error,setError]=React.useState(''),[overlay,setOverlay]=React.useState(true);
+ const [parameters,setParameters]=React.useState(null);
+ const disabled=busy||Boolean(preview);
+ function submit(event){
+   event.preventDefault();
+   if(disabled)return;
+   const values=new FormData(event.currentTarget);
+   const sizes=['width','height','depth'].map(name=>Number(values.get(name)));
+   if(!sizes.every(size=>Number.isFinite(size)&&size>=.001&&size<=100)){
+     setError('هر اندازه را بین ۰٫۰۰۱ و ۱۰۰ متر وارد کنید.');return;
+   }
+   setError('');
+   const round=values.get('shape')==='round';
+   try{
+     const result=createReferenceSilhouette(sizes,front,right,round);
+     setParameters({sizes,round});
+     onPreview(result);
+   }
+   catch(error){setError(error.message||'پیش‌نمایش ساخته نشد.')}
+ }
+ return h('details',{className:'reference-box'},
+   h('summary',null,'ساخت حجم از دورخط دو نما'),
+   h('form',{onSubmit:submit},
+     h('small',null,'نماهای مستقیم روبه‌رو و راست را بدهید. دور جسم به ترتیب کلیک کنید؛ آخرین نقطه به اول وصل می‌شود. برای تصویر شفاف نیازی به کلیک نیست. کف و بالای دورخط‌ها هم‌تراز می‌شوند.'),
+     h(ReferenceImage,{label:'نمای روبه‌رو',value:front,setValue:setFront,disabled,
+       contour:true,projection:overlay?preview?.[0]:null}),
+     h(ReferenceImage,{label:'نمای راست',value:right,setValue:setRight,disabled,
+       contour:true,projection:overlay?preview?.[1]:null}),
+     h(ReferenceDimensions,{disabled}),
+     h('label',null,'شکل مقطع',h('select',{name:'shape',disabled},
+       h('option',{value:'intersection'},'اشتراک دو نما'),h('option',{value:'round'},'مقطع گرد یا بیضی'))),
+     error&&h('p',{role:'alert'},error),
+     preview?h(React.Fragment,null,
+       h('label',null,h('input',{type:'checkbox',checked:overlay,onChange:e=>setOverlay(e.target.checked)}),'نمایش حجم روی هر عکس'),
+       h('small',{role:'status'},'پیش‌نمایش آماده است. سطح‌های بدون پوشش عکس متریال خنثی دارند.'),
+       h(ReferenceGameDelivery,{model,onAccept,onCancel,build:level=>
+         createReferenceSilhouette(parameters.sizes,front,right,parameters.round,level)})):
+       h('button',{type:'submit',disabled:disabled||!front.image||!right.image},'پیش‌نمایش حجم دورخط')));
+}
+
+function closedGameMesh({analysis}){
+ return !analysis.boundary.length&&!analysis.conflictEdges.length&&!analysis.degenerateFaces.length&&
+   !analysis.duplicateCount&&!analysis.overlappingCount;
+}
+
+function gameSurfaceDistance(source,target,radius){
+ const index=triangleIndex(target.points,target.triangles);
+ const box=new T.Box3(),triangle=new T.Triangle(),closest=new V(),center=new V();
+ let maximum=0;
+ function sample(point){
+   let squared=Infinity;
+   box.min.copy(point).addScalar(-radius);box.max.copy(point).addScalar(radius);
+   index.query(box,0,face=>{
+     triangle.set(...face.corners).closestPointToPoint(point,closest);
+     squared=Math.min(squared,closest.distanceToSquared(point));
+     return false;
+   });
+   maximum=Math.max(maximum,Math.sqrt(squared));
+ }
+ const pointStride=Math.max(1,Math.floor(source.points.length/1800));
+ for(let i=0;i<source.points.length;i+=pointStride)sample(source.points[i]);
+ const faceStride=Math.max(1,Math.floor(source.triangles.length/1800));
+ for(let i=0;i<source.triangles.length;i+=faceStride){
+   const [a,b,c]=source.triangles[i].map(id=>source.points[id]);
+   sample(center.copy(a).add(b).add(c).multiplyScalar(1/3));
+ }
+ return maximum;
+}
+
+function releaseReferenceModel(model){
+ const materials=new Set(),textures=new Set();
+ model.root.traverse(mesh=>{
+   if(!mesh.isMesh)return;
+   mesh.geometry.dispose();
+   for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material]){
+     materials.add(material);
+     if(material.map)textures.add(material.map);
+   }
+ });
+ for(const material of materials)material.dispose();
+ for(const texture of textures)texture.dispose();
+}
+
+async function prepareReferenceGameAsset(master,build,[nearBudget,farBudget],onProgress){
+ const size=master.box.getSize(new V()),diameter=size.length();
+ const topology=model=>model.analysis.componentEuler.slice().sort((a,b)=>a-b).join(',');
+ const signature=topology(master);
+ if(!closedGameMesh(master))throw new Error('پوستهٔ اصلی باید بسته و بدون وجه تکراری یا بدون مساحت باشد.');
+ const initial=await inspectMeshIntersections(master.analysis);
+ if(initial.internal||initial.betweenParts)throw new Error('پیش‌نمایش اصلی تقاطع سطح دارد.');
+ const stages=[{file:'near.glb',budget:nearBudget,limit:.025},{file:'far.glb',budget:farBudget,limit:.045}];
+ const available=[40,36,32,28,24,22,20,18,16,14,12,10,8];
+ const switchDistance=diameter*7;
+ const files={},reports=[];
+ const nextFrame=()=>new Promise(resolve=>setTimeout(resolve,0));
+ for(const [stage,{file,budget,limit}] of stages.entries()){
+   const ceiling=stage===0?budget:Math.min(budget,reports[0].triangles-1);
+   const resolution=Math.min(40,Math.ceil(48*Math.sqrt(ceiling/master.analysis.triangleCount))+6);
+   for(const level of available.filter(value=>value<=resolution)){
+     if(level*Math.min(size.x,size.y,size.z)/Math.max(size.x,size.y,size.z)<2)continue;
+     onProgress(stage===0?'در حال بررسی مدل نزدیک…':'در حال بررسی مدل دور…');
+     await nextFrame();
+     const {model}=build(level);
+     try{
+       const {analysis}=model;
+       if(analysis.triangleCount>ceiling||!closedGameMesh(model)||topology(model)!==signature)continue;
+       const materialMaps=new Set(analysis.meshes.flatMap(({mesh})=>
+         (Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(material=>material.map).filter(Boolean)));
+       if(materialMaps.size!==2)continue;
+       const radius=diameter*limit;
+       const distance=Math.max(gameSurfaceDistance(analysis,master.analysis,radius),gameSurfaceDistance(master.analysis,analysis,radius));
+       if(!Number.isFinite(distance)||distance>radius)continue;
+       const scan=await inspectMeshIntersections(analysis);
+       if(scan.internal||scan.betweenParts)continue;
+       const {binary,validation,missingUVs}=await encodeGLB(model);
+       if(missingUVs||validation.errors)continue;
+       files[file]=new Uint8Array(binary);
+       reports.push({file,budget,triangles:analysis.triangleCount,resolution:level,sampledDistance:distance/diameter,
+         openEdges:0,contacts:0,validation});
+       break;
+     }finally{releaseReferenceModel(model)}
+   }
+   if(!files[file])throw new Error(stage===0?'مدل نزدیک در این بودجه با شکل قابل قبول پیدا نشد.':
+     'مدل دور در این بودجه با شکل قابل قبول پیدا نشد.');
+ }
+ const encoder=new TextEncoder();
+ const vector=value=>value.toArray().map(n=>Number(n.toFixed(9))).join(', ');
+ const center=master.box.getCenter(new V());
+ const scene=`[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="near.glb" id="1"]
+[ext_resource type="PackedScene" path="far.glb" id="2"]
+[ext_resource type="Script" path="asset.gd" id="3"]
+
+[sub_resource type="BoxShape3D" id="Box"]
+size = Vector3(${vector(size)})
+
+[node name="CubeGameAsset" type="Node3D"]
+script = ExtResource("3")
+switch_distance = ${switchDistance}
+
+[node name="Near" parent="." instance=ExtResource("1")]
+
+[node name="Far" parent="." instance=ExtResource("2")]
+
+[node name="Body" type="StaticBody3D" parent="."]
+
+[node name="BoundsCollider" type="CollisionShape3D" parent="Body"]
+position = Vector3(${vector(center)})
+shape = SubResource("Box")
+`;
+ const script=`extends Node3D
+
+@export var switch_distance: float = 10.0
+
+func _ready() -> void:
+	for mesh in $Near.find_children("*", "MeshInstance3D", true, false):
+		mesh.visibility_range_end = switch_distance
+	for mesh in $Far.find_children("*", "MeshInstance3D", true, false):
+		mesh.visibility_range_begin = switch_distance
+`;
+ const readme=`# دارایی ثابت مکعب برای Godot 4
+
+فایل‌های این بسته را در یک پوشهٔ پروژهٔ Godot بگذارید. پس از ورود GLBها، صحنهٔ asset.tscn را باز کنید.
+فاصلهٔ تعویض مدل نزدیک و دور در ویژگی Switch Distance ریشهٔ صحنه بر حسب متر قابل تغییر است.
+شکل برخوردی جعبه‌ای کل کادر دارایی را می‌پوشاند و برای فضاهای خالی یا فرورفتگی‌ها برخورد دقیق ایجاد نمی‌کند.
+report.json تعداد مثلث، بیشترین اختلاف مشاهده‌شده در نمونه‌برداری سطح و نتیجهٔ اعتبارسنجی را دارد.
+`;
+ files['asset.tscn']=encoder.encode(scene);files['asset.gd']=encoder.encode(script);
+ files['README.fa.md']=encoder.encode(readme);
+ files['report.json']=encoder.encode(JSON.stringify({sourceTriangles:master.analysis.triangleCount,
+   levels:reports,switchDistance,collider:{type:'box',size:size.toArray(),center:center.toArray()}},null,2));
+ return {archive:fflate.zipSync(files,{level:3}),reports};
+}
+
+function ReferenceGameDelivery({model,build,onAccept,onCancel}){
+ const [near,setNear]=React.useState('12000'),[far,setFar]=React.useState('5000');
+ const [working,setWorking]=React.useState(false),[status,setStatus]=React.useState('');
+ const [delivery,setDelivery]=React.useState(null),[error,setError]=React.useState('');
+ async function prepare(){
+   const budgets=[Number(near),Number(far)];
+   setDelivery(null);setError('');
+   if(!budgets.every(value=>Number.isSafeInteger(value)&&value>=12)||budgets[0]<=budgets[1]){
+     setError('بودجهٔ نزدیک و دور را به صورت عدد صحیح وارد کنید. بودجهٔ نزدیک باید بزرگ‌تر باشد.');return;
+   }
+   setWorking(true);setStatus('در حال بررسی پوستهٔ اصلی…');
+   try{setDelivery(await prepareReferenceGameAsset(model,build,budgets,setStatus))}
+   catch(error){setError(error.message||'آماده‌سازی بسته انجام نشد.')}
+   finally{setWorking(false);setStatus('')}
+ }
+ function budgetInput(label,value,update){
+   return h('label',null,label,h('input',{type:'number',min:12,step:1,dir:'ltr',value,disabled:working,
+     onChange:event=>{update(event.target.value);setDelivery(null);setError('')}}));
+ }
+ return h(React.Fragment,null,
+   h('div',{className:'repair-actions'},
+     h('button',{className:'primary',type:'button',disabled:working,onClick:onAccept},'تأیید حجم دورخط'),
+     h('button',{type:'button',disabled:working,onClick:onCancel},'لغو حجم دورخط')),
+   h('details',{className:'reference-game'},
+     h('summary',null,'بستهٔ مدل ثابت برای Godot'),
+     h('small',null,'دو مدل با بودجهٔ متفاوت برای فاصلهٔ نزدیک و دور، همراه صحنه و برخورد جعبه‌ای.'),
+     budgetInput('بودجهٔ مدل نزدیک',near,setNear),budgetInput('بودجهٔ مدل دور',far,setFar),
+     h('button',{type:'button',onClick:prepare,disabled:working},'بررسی بودجهٔ بازی'),
+     status&&h('small',{role:'status'},status),
+     error&&h('small',{role:'alert'},error),
+     delivery&&h(React.Fragment,null,
+       h('ul',{role:'status'},delivery.reports.map((report,i)=>h('li',{key:report.file},
+         (i===0?'نزدیک، ':'دور، ')+format(report.triangles)+' مثلث · اختلاف نمونهٔ سطح '+
+           format(report.sampledDistance*100)+'٪ از قطر مدل'))),
+       h('button',{type:'button',className:'primary',onClick:()=>
+         downloadBlob(new Blob([delivery.archive],{type:'application/zip'}),'Cube-Godot-Asset.zip')},'دانلود بستهٔ Godot'))));
+}
+
+const humanoidGuides=[
+ ['hips','لگن',.5,.48,.5],['chest','سینه',.5,.72,.5],['head','سر',.5,.9,.5],
+ ['shoulder','شانه',.64,.73,.5],['elbow','آرنج',.81,.72,.5],['wrist','مچ دست',.96,.72,.5],
+ ['thigh','مفصل ران',.6,.46,.5],['knee','زانو',.62,.25,.5],['ankle','مچ پا',.63,.06,.5]
+];
+const noRigOutlinePoints=[];
+
+function canGuideHumanoid(model){
+ const {analysis}=model;
+ const size=model.box.getSize(new V());
+ return !model.hinge&&!model.animations.length&&analysis.meshes.length===1&&
+   !analysis.meshes[0].deformed&&size.x>1e-6&&size.y>1e-6&&size.z>1e-6&&
+   analysis.meshes[0].mesh.matrixWorld.determinant()>0;
+}
+
+function defaultHumanoidLandmarks(){
+ return humanoidGuides.map(([, ,x,y,z])=>({x,y,z}));
+}
+
+function createGuidedHumanoid(model,landmarks,falloff=.27){
+ if(!canGuideHumanoid(model))throw new Error('اسکلت‌گذاری به یک مش ثابت و بدون قرینگی اعمال‌نشده نیاز دارد.');
+ if(!landmarks.every(point=>[point.x,point.y,point.z].every(value=>Number.isFinite(value)&&value>=0&&value<=1)))
+   throw new Error('نقاط راهنما باید داخل محدودهٔ مدل باشند.');
+ const [pelvis,chest,head,shoulder,elbow,wrist,thigh,knee,ankle]=landmarks;
+ if(!(pelvis.y<chest.y&&chest.y<head.y&&ankle.y<knee.y&&knee.y<thigh.y&&
+      shoulder.x>.5&&shoulder.x<elbow.x&&elbow.x<wrist.x&&Math.min(thigh.x,knee.x,ankle.x)>.5))
+   throw new Error('ترتیب لگن، سینه و سر، شانه تا مچ و ران تا مچ پا را بررسی کنید.');
+ const size=model.box.getSize(new V()),minimum=model.box.min;
+ const bones=[],segments=[],children=new Map();
+ const root=new T.Group();
+ function add(name,parent,point,end,side=0){
+   const bone=new T.Bone();
+   bone.name=name;
+   const start=minimum.clone().add(new V(point.x,point.y,point.z).multiply(size));
+   const stop=minimum.clone().add(new V(end.x,end.y,end.z).multiply(size));
+   const index=bones.length;
+   if(start.distanceTo(stop)<size.length()*.004)throw new Error('دو نقطهٔ نزدیک به هم یک استخوان قابل استفاده نساختند.');
+   bone.position.copy(start);
+   if(parent===-1)root.add(bone);
+   else{
+     bone.position.sub(segments[parent].start);
+     bones[parent].add(bone);
+     if(!children.has(parent))children.set(parent,[]);
+     children.get(parent).push(index);
+   }
+   bones.push(bone);
+   segments.push({start,stop,parent,side});
+   return index;
+ }
+ const hips=add('Hips',-1,pelvis,chest);
+ const spine=add('Spine',hips,chest,head);
+ add('Head',spine,head,{...head,y:Math.min(1,head.y+.08)});
+ for(const direction of [1,-1]){
+   const suffix=direction===1?'L':'R';
+   const mirror=point=>({...point,x:.5+direction*(point.x-.5)});
+   const arm=add('UpperArm_'+suffix,spine,mirror(shoulder),mirror(elbow),direction);
+   const forearm=add('Forearm_'+suffix,arm,mirror(elbow),mirror(wrist),direction);
+   add('Hand_'+suffix,forearm,mirror(wrist),mirror({...wrist,x:Math.min(1,wrist.x+.05)}),direction);
+   const leg=add('Thigh_'+suffix,hips,mirror(thigh),mirror(knee),direction);
+   const shin=add('Shin_'+suffix,leg,mirror(knee),mirror(ankle),direction);
+   add('Foot_'+suffix,shin,mirror(ankle),mirror({...ankle,z:Math.min(1,ankle.z+.1)}),direction);
+ }
+ const source=model.analysis.meshes[0].mesh;
+ const geometry=source.geometry.clone().applyMatrix4(source.matrixWorld);
+ const positions=geometry.getAttribute('position'),indices=[],weights=[];
+ const p=new V(),delta=new V(),projected=new V(),offset=new V();
+ const centerX=minimum.x+size.x*.5;
+ for(let vertex=0;vertex<positions.count;vertex++){
+   p.fromBufferAttribute(positions,vertex);
+   let best=Infinity,selected=0,t=0;
+   for(const [i,segment] of segments.entries()){
+     if(segment.side&&(p.x-centerX)*segment.side<-size.x*.015)continue;
+     delta.copy(segment.stop).sub(segment.start);
+     const fraction=T.MathUtils.clamp(offset.copy(p).sub(segment.start).dot(delta)/delta.lengthSq(),0,1);
+     projected.copy(segment.start).addScaledVector(delta,fraction);
+     const distance=p.distanceToSquared(projected);
+     if(distance<best){best=distance;selected=i;t=fraction}
+   }
+   const {parent,side}=segments[selected];
+   const next=children.get(selected);
+   let adjacent=selected,share=0;
+   if(t<falloff&&parent>=0&&segments[parent].side===side){
+     adjacent=parent;share=.5*(1-t/falloff);
+   }else if(t>1-falloff&&next?.length===1&&segments[next[0]].side===side){
+     adjacent=next[0];share=.5*(t-(1-falloff))/falloff;
+   }
+   indices.push(selected,share>0?adjacent:0,0,0);
+   weights.push(1-share,share,0,0);
+ }
+ geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));
+ geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+ const mesh=new T.SkinnedMesh(geometry,source.material);
+ mesh.name='GuidedHumanoid';
+ root.add(mesh);root.updateMatrixWorld(true);
+ mesh.bind(new T.Skeleton(bones));
+ const ease=new T.Quaternion(),end=ease.clone();
+ const tracks=['Forearm_L','Shin_R'].map((name,i)=>{
+   const pose=new T.Quaternion().setFromAxisAngle(i===0?new V(0,0,1):new V(1,0,0),i===0?1.05:.65);
+   return new T.QuaternionKeyframeTrack(name+'.quaternion',[0,.6,1.2],[...ease.toArray(),...pose.toArray(),...end.toArray()]);
+ });
+ const clip=new T.AnimationClip('Rig_Check',1.2,tracks);
+ return {...createImportedModel('GuidedHumanoid.glb',root,[clip],null,false),copyright:model.copyright};
+}
+
+function HumanoidRigForm({model,busy}){
+ const [landmarks,setLandmarks]=React.useState(defaultHumanoidLandmarks);
+ const [selected,setSelected]=React.useState(0),[working,setWorking]=React.useState(false);
+ const [falloff,setFalloff]=React.useState(27);
+ const [expanded,setExpanded]=React.useState(false);
+ const [message,setMessage]=React.useState(null);
+ const eligible=canGuideHumanoid(model),disabled=busy||working;
+ const compare=React.useMemo(()=>{
+   if(!eligible||!expanded)return [];
+   const size=model.box.getSize(new V()),min=model.box.min,{points,triangles}=model.analysis;
+   return ['x','z'].map(axis=>({points,triangles,project:p=>[
+     .05+.9*(p[axis]-min[axis])/size[axis],.95-.9*(p.y-min.y)/size.y
+   ]}));
+ },[model,eligible,expanded]);
+ function choose(view,event){
+   if(disabled)return;
+   const rect=event.currentTarget.getBoundingClientRect();
+   const clamp=value=>T.MathUtils.clamp(value,0,1);
+   const x=clamp(((event.clientX-rect.left)/rect.width-.05)/.9);
+   const y=clamp((.95-(event.clientY-rect.top)/rect.height)/.9);
+   setLandmarks(landmarks.map((point,i)=>i===selected?
+     {...point,[view]:view==='x'&&i<3?.5:x,y}:point));
+   setMessage(null);
+ }
+ async function download(){
+   setWorking(true);setMessage(null);
+   let derived;
+   try{
+     derived=createGuidedHumanoid(model,landmarks,falloff/100);
+     const {validation}=await downloadGLB(derived);
+     setMessage({ok:true,text:'مدل با ۱۵ استخوان و کلیپ Rig_Check صادر شد. اعتبارسنجی GLB: '+format(validation.errors)+' خطا.'});
+   }catch(error){setMessage({ok:false,text:error.cubeMessage??error.message??'خروجی اسکلت‌دار ساخته نشد.'})}
+   finally{
+     derived?.analysis.meshes[0].mesh.geometry.dispose();
+     setWorking(false);
+   }
+ }
+ return h('details',{className:'reference-box humanoid-rig',onToggle:event=>setExpanded(event.currentTarget.open)},
+   h('summary',null,'اسکلت اولیهٔ انسان‌نما'),
+   eligible?h(React.Fragment,null,
+     h('small',null,'برای یک مش متقارن در حالت T. جلوی بدن رو به +Z و ارتفاع در راستای +Y باشد. نقاط یک سمت را مشخص کنید تا سمت دیگر قرینه شود.'),
+     h('label',null,'نقطهٔ راهنما',h('select',{value:selected,disabled,onChange:e=>setSelected(Number(e.target.value))},
+       humanoidGuides.map(([key,label],i)=>h('option',{key,value:i},label)))),
+     compare.map((projection,i)=>{
+       const axis=i===0?'x':'z',label=i===0?'نقاط نمای روبه‌رو':'نقاط نمای راست';
+       return h('div',{key:axis},
+         h('small',null,i===0?'نمای روبه‌رو':'نمای راست · جلوی بدن سمت راست تصویر است'),
+         h('div',{className:'rig-plane',role:'group','aria-label':label,onClick:event=>choose(axis,event)},
+           h(ReferenceOutline,{points:noRigOutlinePoints,projection}),
+           landmarks.map(({y,[axis]:x},j)=>h('span',{key:j,'data-guide':j,'data-current':j===selected,
+             style:{left:(5+90*x)+'%',top:(95-90*y)+'%'},title:humanoidGuides[j][1]},format(j+1)))));
+     }),
+     h('label',null,'پهنای گذار وزن مفصل · '+format(falloff)+'٪',
+       h('input',{type:'range',min:10,max:40,value:falloff,disabled,onChange:event=>{
+         setFalloff(event.target.valueAsNumber);setMessage(null);
+       }})),
+     h('div',{className:'repair-actions'},
+       h('button',{type:'button',disabled,onClick:()=>{setLandmarks(defaultHumanoidLandmarks());setMessage(null)}},'بازنشانی نقاط'),
+       h('button',{type:'button',className:'primary',disabled,onClick:download},working?'در حال ساخت…':'دانلود GLB اسکلت‌دار')),
+     message&&h('small',{role:message.ok?'status':'alert'},message.text)):
+     h('small',null,'یک انسان‌نما با یک مش ثابت وارد کنید. این ابزار روی مدل دارای لولا، انیمیشن یا اسکلت فعال نمی‌شود.'));
+}
+
 const projectSignature='CUBEPROJ';
 const builtinSignature='CUBEBUILTIN\n';
 
@@ -114423,6 +115232,8 @@ function meshSnapshotModel({model,meshes}){
  const cloneTree=source=>{
    const clone=source.clone(false);
    clone.uuid=source.uuid;
+   if(sourceGLTFNodeNames.has(source))sourceGLTFNodeNames.set(clone,sourceGLTFNodeNames.get(source));
+   if(generatedGLTFPrimitives.has(source))generatedGLTFPrimitives.add(clone);
    sourceToClone.set(source,clone);
    const state=meshes.get(source);
    if(state){
@@ -114538,6 +115349,8 @@ function App(){
  const [cam,setCam]=useState(home),[grid,setGrid]=useState(true),[measure,setMeasure]=useState(true),[locked,setLocked]=useState(false);
  const [edit,setEdit]=useState(null);
  const [imported,setImported]=useState(null),[loading,setLoading]=useState(false),[message,setMessage]=useState('');
+ const [referencePreview,setReferencePreview]=useState(null),[referenceCamera,setReferenceCamera]=useState(home);
+ const [referenceComparison,setReferenceComparison]=useState(null);
  const [exporting,setExporting]=useState(false),[exportResult,setExportResult]=useState(null);
  const [repairResult,setRepairResult]=useState(null);
  const [history,setHistory]=useState({undo:[],redo:[]});
@@ -114577,6 +115390,7 @@ function App(){
  const [projectSaving,setProjectSaving]=useState(false);
  const [batching,setBatching]=useState(false),[fileBatch,setFileBatch]=useState([]);
  const [command,setCommand]=useState(''),[commandStatus,setCommandStatus]=useState('');
+ const [animationReport,setAnimationReport]=useState(null);
  const [commandPlan,setCommandPlan]=useState(null);
  const [commandQuestion,setCommandQuestion]=useState(null);
  const runningOperation=useRef(false);
@@ -114590,7 +115404,7 @@ function App(){
  const [preserveContacts,setPreserveContacts]=useState(false);
  const [simplifyPlan,setSimplifyPlan]=useState(null),[simplifyError,setSimplifyError]=useState('');
  const [showSimplified,setShowSimplified]=useState(false);
- const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview);
+ const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview||referencePreview);
  const [selectedPart,selectPart]=useState(null);
  const [lidAngle,setLidAngle]=useState(0);
  const [angleBeforeChoice,setAngleBeforeChoice]=useState(null);
@@ -114674,6 +115488,25 @@ function App(){
    setAngleBeforeChoice(null);
    setAxisHistory([]);
  }
+ function openModel(model,restored,builtin){
+   setImported(model??null);setRepairResult(null);setHistory(restored??{undo:[],redo:[]});
+   setVerts(builtin?.verts??initial());setFaces(builtin?.faces??openCubeFaces);
+   setCubeHistory(builtin?.history??{undo:[],redo:[]});cubeDrag.current=null;
+   setUsage('');setCommandStatus('');setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);
+   setBudgetValue('');setSimplifyError('');resetAxisControls();
+ }
+ function cancelReferencePreview(){
+   releaseReferenceModel(referencePreview);
+   setReferencePreview(null);
+   setReferenceComparison(null);
+ }
+ function acceptReferencePreview(){
+   if(!allowDiscard())return;
+   openModel(referencePreview);
+   setRevision(nextRevision());setExportResult(null);setMessage('');setCam(referenceCamera);
+   setReferencePreview(null);
+   setReferenceComparison(null);
+ }
  async function importFile(e){
    const files=[...e.target.files];
    const file=files.find(file=>modelExtension.test(file.name)||/\.cube$/i.test(file.name));
@@ -114684,12 +115517,8 @@ function App(){
      const isProject=/\.cube$/i.test(file.name);
      const {model,history:restored,view,builtin}=isProject?await loadCubeProject(file):
        {model:await loadModel(file,files),history:{undo:[],redo:[]}};
-     setImported(model??null);setRepairResult(null);setHistory(restored??{undo:[],redo:[]});
-     setVerts(builtin?.verts??initial());setFaces(builtin?.faces??openCubeFaces);
-     setCubeHistory(builtin?.history??{undo:[],redo:[]});cubeDrag.current=null;
+     openModel(model,restored,builtin);
      const opened=nextRevision();setRevision(opened);setSavedRevision(opened);
-     setUsage('');setCommandStatus('');setCommandPlan(null);setCommandQuestion(null);
-     setBudgetValue('');setSimplifyError('');resetAxisControls();
      if(model?.hinge&&Number.isFinite(view?.lidAngle)){
        const angle=T.MathUtils.clamp(view.lidAngle,0,90);
        setHingeAngle(model.hinge,angle);setLidAngle(angle);
@@ -114830,7 +115659,8 @@ function App(){
      }else setMessage(error);
    }
    try{
-     const result=await runMeshCommand({...operation,preserveContacts,backend:exteriorBackend},
+     const result=await runMeshCommand({preserveContacts:preserveContacts&&!analysis?.meshes.some(owner=>owner.deformed),
+       backend:exteriorBackend,...operation},
        {model:imported,scan:intersectionScan?.result,zone:intersectionScan?.zone,selectedHole:manualIndex,
          onProgress:progress=>setIntersectionScan({progress})});
      switch(result.kind){
@@ -114854,8 +115684,11 @@ function App(){
          break;
        case 'simplification':
          resetAxisControls();
-         if(fromCommand)setBudgetValue(String(result.plan.budget));
-         setSimplifyPlan({...result.plan,step});setShowSimplified(true);
+         if(fromCommand){
+           setBudgetValue(String(result.plan.budget));
+           setCommandStatus('');
+         }
+         setSimplifyPlan({...result.plan,step,fromCommand});setShowSimplified(true);
          break;
      }
    }catch(error){
@@ -114868,12 +115701,27 @@ function App(){
  }
  function cancelSimplification(){
    for(const geometry of simplifyPlan.changes.values())geometry.dispose();
+   if(simplifyPlan.fromCommand)setCommandStatus('پیش‌نمایش لغو شد.');
    setSimplifyPlan(null);
  }
  function commitSimplification(){
    if(applyMeshRepair(model=>applySimplification(model,simplifyPlan),null,
-     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount}))finishCommandStep(simplifyPlan.step);
+     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount})){
+     if(simplifyPlan.fromCommand)setCommandStatus('کاهش مثلث اعمال شد.');
+     finishCommandStep(simplifyPlan.step);
+   }
    setSimplifyPlan(null);
+ }
+ function simplificationReview(){
+   return h(React.Fragment,null,
+     h('div',{role:'status'},format(currentCount)+' مثلث ← '+format(simplifyPlan.preview.analysis.triangleCount)+' مثلث'),
+     simplifyPlan.poseCheck&&h('small',null,'بیشترین فاصلهٔ نمونه‌های سطح '+format(simplifyPlan.poseCheck.maximum*100)+
+       '٪ از قطر مش در '+format(simplifyPlan.poseCheck.poses)+' حالت شامل وضعیت اولیه'),
+     simplifyPlan.preview.analysis.triangleCount>simplifyPlan.budget&&h('small',null,
+      'نتیجه از بودجهٔ درخواستی بیشتر است. مرزها و محدودیت خطای شکل حفظ شدند.'),
+     h('div',{className:'repair-actions'},
+      h('button',{type:'button',className:'primary',onClick:commitSimplification},'تأیید کاهش مثلث'),
+      h('button',{type:'button',onClick:cancelSimplification},'لغو پیش‌نمایش')));
  }
  function finishCommandStep(step){
    if(step!==undefined)setCommandPlan(plan=>plan?.next===step?{...plan,next:step+1}:plan);
@@ -114882,9 +115730,16 @@ function App(){
    event.preventDefault();
    if(busy)return;
    setCommandStatus('');
-   const answer=commandQuestion&&clarifyMeshCommand(command,commandQuestion.plan[commandQuestion.index].action);
+   setAnimationReport(null);
+   const pending=commandQuestion?.plan[commandQuestion.index];
+   const answer=pending&&clarifyMeshCommand(command,pending.action);
+   if(answer&&pending.preserveContacts)answer.preserveContacts=true;
    const plan=answer?commandQuestion.plan.map((step,i)=>i===commandQuestion.index?answer:step):planMeshCommand(command);
    const index=plan?.findIndex(step=>step.question)??-1;
+   if(plan?.length>1&&plan.some(step=>step.action==='import')){
+     setCommandStatus('«وارد کردن مدل» را جداگانه اجرا کنید و پس از باز شدن فایل، مراحل بعدی را بنویسید.');
+     return;
+   }
    if(index>=0){
      setCommandPlan(null);
      setCommandQuestion({plan,index});
@@ -114900,7 +115755,19 @@ function App(){
    if(plan.length===1)executeLocalCommand(plan[0]);
  }
  function executeLocalCommand(parsed,step){
+   if(!imported&&!['import','export'].includes(parsed?.action))
+     return setCommandStatus('ابتدا یک مدل وارد کنید.');
    switch(parsed?.action){
+     case 'import':
+       return openModelPicker();
+     case 'export':
+       return exportFile({fromCommand:true,step});
+     case 'inspectAnimation':{
+       const report=runMeshCommand(parsed,{model:imported});
+       setAnimationReport(report);
+       finishCommandStep(step);
+       return;
+     }
      case 'scan':
      case 'repair':
      case 'simplify':
@@ -114924,15 +115791,25 @@ function App(){
    }
    finishCommandStep(step);
  }
- async function exportFile(){
+ function openModelPicker(){
+   if(!busy&&runMeshCommand({action:'import'},{}).kind==='fileSelection')picker.current.click();
+ }
+ async function exportFile({fromCommand=false,step}={}){
+   if(busy||runningOperation.current)return;
+   runningOperation.current=true;
    setExporting(true);
    setExportResult(null);
    try{
-     const validation=await downloadGLB(imported??builtinCubeModel(verts,faces));
-     setExportResult({ok:true,text:'خروجی GLB آماده شد.',validation});
+     const {validation,missingUVs}=await runMeshCommand({action:'export'},
+       {model:imported,internalModel:imported?null:builtinCubeModel(verts,faces)});
+     setExportResult({ok:true,text:'خروجی GLB آماده شد.',validation,missingUVs,fromCommand});
+     if(fromCommand)setCommandStatus('خروجی GLB آماده شد · '+format(validation.errors)+' خطا · '+format(validation.warnings)+' هشدار');
+     finishCommandStep(step);
    }catch(error){
-     setExportResult({ok:false,text:error.cubeMessage??'ساخت خروجی GLB انجام نشد.'});
-   }finally{setExporting(false)}
+     const text=error.cubeMessage??'ساخت خروجی GLB انجام نشد.';
+     setExportResult({ok:false,text});
+     if(fromCommand)setCommandStatus(text);
+   }finally{runningOperation.current=false;setExporting(false)}
  }
  function change(i,value){
    setEdit({i,value});const n=Number(value)/factor;
@@ -114941,6 +115818,9 @@ function App(){
    if(next.every(d=>d>=.001&&d<=100))setDims(next);
  }
  const check=(label,on,set)=>h('label',null,h('input',{type:'checkbox',checked:on,onChange:()=>set(!on)}),label);
+ const godotImportHint=exportResult?.missingUVs&&h('small',{className:'glb-validation'},
+   'بخشی از این GLB بدون UV است. اگر Godot هنگام ورود خطای Tangent داد، در تنظیمات Import همین فایل، ',
+   h('bdi',null,'Ensure Tangents'),' را خاموش و فایل را دوباره وارد کنید.');
  return h(React.Fragment,null,
   h('header',{className:'topbar'},
    h('div',{className:'brand'},h('span',{className:'brand-icon'},icon(cubeIcon,23)),
@@ -114951,12 +115831,47 @@ function App(){
     h('input',{type:'file',id:'batch-files',accept:'.glb,.obj,.fbx,.mtl,image/*',multiple:true,ref:batchPicker,onChange:processBatch,hidden:true,disabled:busy}),
     h('button',{type:'button',disabled:busy,onClick:()=>batchPicker.current.click()},'اصلاح گروهی مدل‌ها'),
     h('button',{type:'button',disabled:busy,onClick:saveProject},projectSaving?'در حال ذخیره…':'ذخیرهٔ پروژه'),
-    h('button',{type:'button',disabled:busy,onClick:exportFile},
+    h('button',{type:'button',disabled:busy,onClick:()=>exportFile()},
      icon('M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5',16),exporting?'در حال ساخت خروجی…':'خروجی GLB'),
-    h('button',{className:'primary',type:'button',disabled:busy,onClick:()=>picker.current.click()},
+    h('button',{className:'primary',type:'button',disabled:busy,onClick:openModelPicker},
      icon('M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5',16),'وارد کردن GLB'),
-    h('button',{type:'button',disabled:busy,onClick:()=>picker.current.click()},'OBJ، FBX یا پروژه'))),
+    h('button',{type:'button',disabled:busy,onClick:openModelPicker},'OBJ، FBX یا پروژه'))),
   h('main',null,h('aside',{'aria-label':'ابزارهای مدل'},
+   h(ReferenceSilhouetteForm,{busy,preview:referenceComparison,model:referencePreview,onPreview:({model,comparison})=>{
+     setReferenceCamera(home);setReferencePreview(model);setReferenceComparison(comparison);
+   },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview}),
+   h(ReferenceBoxForm,{busy,preview:referenceComparison?null:referencePreview,onPreview:model=>{
+     setReferenceCamera(home);setReferencePreview(model);
+   },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview}),
+   imported&&h(HumanoidRigForm,{key:imported.root.uuid,model:imported,busy}),
+   h('details',{className:'local-commands'},
+     h('summary',null,'فرمان فارسی آفلاین'),
+     h('form',{onSubmit:runLocalCommand},
+       h('label',{htmlFor:'mesh-command'},'فرمان مدل'),
+       h('input',{id:'mesh-command',type:'text',value:command,maxLength:320,disabled:busy,
+         onChange:event=>{
+           setCommand(event.target.value);setCommandPlan(null);
+           if(!commandQuestion)setCommandStatus('');
+         }}),
+       h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
+       h('small',null,imported?'نمونه «بررسی اسکلت و انیمیشن» یا «بررسی تداخل و سپس خروجی GLB»':
+         'برای شروع، «وارد کردن مدل» را بنویسید.'),
+       commandStatus&&h('div',{role:'status'},commandStatus)),
+     simplifyPlan?.fromCommand&&simplificationReview(),
+     exportResult?.fromCommand&&godotImportHint,
+     animationReport&&h('div',{role:'status'},
+       h('p',null,format(animationReport.boneCount)+' استخوان · '+format(animationReport.clips.length)+' کلیپ · '+
+         format(animationReport.morphs.length)+' کنترل تغییر شکل'),
+       animationReport.clips.length>0&&h('details',null,h('summary',null,'نام و مدت کلیپ‌ها'),
+         h('ul',null,animationReport.clips.map(({name,duration},i)=>h('li',{key:i},
+           h('bdi',null,name||'بدون نام'),' · '+format(duration)+' ثانیه'))))),
+     commandPlan&&h('ol',null,commandPlan.steps.map((step,i)=>h('li',{key:i,
+       'aria-current':i===commandPlan.next?'step':undefined},
+       h('button',{type:'button',disabled:busy||i!==commandPlan.next,
+         onClick:()=>{setCommandStatus('');executeLocalCommand(step,i)}},meshCommandLabel(step)),
+       step.action==='simplify'&&h('small',null,step.budget?' هدف '+format(step.budget)+' مثلث':
+         ' کاهش '+format((1-step.ratio)*100)+'٪'),
+       i<commandPlan.next&&h('small',null,' انجام شد'))))),
    h('section',{className:'model-card'},
     h('div',{className:'model-title'},
      h('span',{className:'model-icon'},icon(cubeIcon,20)),
@@ -114964,7 +115879,8 @@ function App(){
       imported&&h('div',{className:'filename',dir:'auto'},imported.name)),
      imported&&h('button',{type:'button',disabled:busy,className:'return-cube',
       onClick:()=>{if(!allowDiscard())return;setImported(null);setRepairResult(null);setHistory({undo:[],redo:[]});
-        setSavedRevision(revision);resetAxisControls();setMessage('');setExportResult(null);setCam(home)}},
+        setSavedRevision(revision);resetAxisControls();setMessage('');setExportResult(null);setCam(home);
+        setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);setCommandStatus('')}},
       'بازگشت به مکعب')),
     loading&&h('div',{role:'status'},'در حال باز کردن فایل…'),
     (batching||fileBatch.length>0)&&h('div',{className:'batch-result','aria-live':'polite'},
@@ -114992,6 +115908,7 @@ function App(){
       'مدل دارای اسکلت یا تغییر شکل رأسی است. کاهش غیریکنواخت با حالت‌های نمونه‌برداری‌شدهٔ انیمیشن سنجیده می‌شود.'),
     exportResult&&h('small',{role:exportResult.ok?'status':'alert',
      className:exportResult.ok?'hole-closed':'hole-open'},exportResult.text),
+    !exportResult?.fromCommand&&godotImportHint,
     imported&&exportResult?.validation&&h('small',{className:'glb-validation'},
       'اعتبارسنجی خروجی GLB: '+format(exportResult.validation.errors)+' خطا · '+format(exportResult.validation.warnings)+' هشدار'),
     imported&&exportResult?.validation?.codes.length>0&&h('details',{className:'glb-validation'},h('summary',null,'جزئیات هشدار خروجی'),
@@ -115006,7 +115923,7 @@ function App(){
        return h('li',{key:label,'aria-current':i===stage?'step':undefined},label);
      })),
      h('small',null,format(analysis.boundary.length)+' لبهٔ باز'),
-     repairResult?.after&&h('button',{className:'primary',type:'button',disabled:busy,onClick:exportFile},'دریافت GLB اصلاح‌شده'),
+     repairResult?.after&&h('button',{className:'primary',type:'button',disabled:busy,onClick:()=>exportFile()},'دریافت GLB اصلاح‌شده'),
      h('button',{className:!intersectionScan?.result&&!repairResult?.after?'primary':undefined,type:'button',
        disabled:busy||Boolean(imported.hinge),onClick:()=>executeMeshOperation({action:'scan'})},'بررسی تداخل سطوح'),
      h('details',{className:'repair-diagnostics'},h('summary',null,'جزئیات کیفیت مش'),
@@ -115079,22 +115996,6 @@ function App(){
          solidPreview.openShell?'اعمال ضخیم‌کردن مش باز':
            solidPreview.exterior?'اعمال بازسازی پوستهٔ بیرونی':solidPreview.local?'اعمال ترمیم موضعی':
              solidPreview.scan?'اعمال ادغام':'تأیید ترمیم'))),
-   imported&&h('details',{className:'local-commands'},
-     h('summary',null,'فرمان فارسی آفلاین'),
-     h('form',{onSubmit:runLocalCommand},
-       h('label',{htmlFor:'mesh-command'},'فرمان مدل'),
-       h('input',{id:'mesh-command',type:'text',value:command,maxLength:320,disabled:busy,
-         onChange:event=>{setCommand(event.target.value);setCommandPlan(null);setCommandStatus('')}}),
-       h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
-       h('small',null,'نمونهٔ چندمرحله‌ای «تداخل مدل رو چک کن و بعد مثلث‌ها رو نصف کن»'),
-       commandStatus&&h('div',{role:'status'},commandStatus)),
-     commandPlan&&h('ol',null,commandPlan.steps.map((step,i)=>h('li',{key:i,
-       'aria-current':i===commandPlan.next?'step':undefined},
-       h('button',{type:'button',disabled:busy||i!==commandPlan.next,
-         onClick:()=>{setCommandStatus('');executeLocalCommand(step,i)}},meshCommandLabel(step)),
-       step.action==='simplify'&&h('small',null,step.budget?' هدف '+format(step.budget)+' مثلث':
-         ' کاهش '+format((1-step.ratio)*100)+'٪'),
-       i<commandPlan.next&&h('small',null,' انجام شد'))))),
    imported&&h('details',{className:'local-commands',open:usage?true:undefined},
      h('summary',null,'راهنمای آماده‌سازی مدل'),
      h('label',{htmlFor:'model-purpose'},'کاربرد مدل'),
@@ -115242,15 +116143,7 @@ function App(){
      !Number.isInteger(budget)||budget<1||budget>=currentCount,onClick:()=>executeMeshOperation({action:'simplify',budget})},
      simplifying?'در حال ساخت پیش‌نمایش…':'پیش‌نمایش کاهش مثلث'),
     simplifyError&&h('small',{role:'alert',className:'hole-open'},simplifyError),
-    simplifyPlan&&h(React.Fragment,null,
-     h('div',{role:'status'},format(currentCount)+' مثلث ← '+format(simplifyPlan.preview.analysis.triangleCount)+' مثلث'),
-     simplifyPlan.poseCheck&&h('small',null,'بیشترین فاصلهٔ نمونه‌های سطح '+format(simplifyPlan.poseCheck.maximum*100)+
-       '٪ از قطر مش در '+format(simplifyPlan.poseCheck.poses)+' حالت شامل وضعیت اولیه'),
-     simplifyPlan.preview.analysis.triangleCount>simplifyPlan.budget&&h('small',null,
-      'نتیجه از بودجهٔ درخواستی بیشتر است. مرزها و محدودیت خطای شکل حفظ شدند.'),
-     h('div',{className:'repair-actions'},
-      h('button',{type:'button',className:'primary',onClick:commitSimplification},'تأیید کاهش مثلث'),
-      h('button',{type:'button',onClick:cancelSimplification},'لغو پیش‌نمایش')))),
+    simplifyPlan&&!simplifyPlan.fromCommand&&simplificationReview()),
    imported&&h('section',null,
     h('h3',null,format(analysis.components.length)+' قطعه'),
     analysis.components.length>128?h('form',{className:'part-search',onSubmit:event=>{
@@ -115299,7 +116192,7 @@ function App(){
    h('section',null,h('h3',null,'نمایش'),check('شبکه زمین',grid,setGrid),!imported&&check('اندازه‌ها',measure,setMeasure))),
    h('article',{className:'viewport','aria-labelledby':'viewport-title'},
     h('div',{className:'viewport-bar'},
-     h('h1',{id:'viewport-title'},'نمای سه‌بعدی'),
+     h('h1',{id:'viewport-title'},referenceComparison?'پیش‌نمایش حجم دورخط':referencePreview?'پیش‌نمایش جعبه':'نمای سه‌بعدی'),
      simplifyPlan&&h('div',{className:'compare-mesh','aria-label':'مقایسهٔ پیش‌نمایش'},
       h('button',{type:'button','aria-pressed':!showSimplified,onClick:()=>setShowSimplified(false)},'قبل'),
       h('button',{type:'button','aria-pressed':showSimplified,onClick:()=>setShowSimplified(true)},'بعد')),
@@ -115307,18 +116200,21 @@ function App(){
       h('button',{type:'button','aria-pressed':!showHoleAppearance,onClick:()=>setShowHoleAppearance(false)},'قبل از وصله'),
       h('button',{type:'button','aria-pressed':showHoleAppearance,onClick:()=>setShowHoleAppearance(true)},'ظاهر وصله'),
       h('button',{type:'button',onClick:focusHole},'نمای نزدیک')),
-     h('button',{type:'button',onClick:()=>setCam(home)},
+     h('button',{type:'button',onClick:()=>referencePreview?setReferenceCamera(home):setCam(home)},
       icon('M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',16),'نمای اولیه')),
-    h(CubeErrorBoundary,{key:imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
+    h(CubeErrorBoundary,{key:referencePreview?.root.uuid??imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
+    referencePreview?h(GLBView,{model:referencePreview,cam:referenceCamera,setCam:setReferenceCamera,grid,
+      selectedPart:null,axisEdges:[],contacts:[],selectPart:()=>{},comparing:true}):
     imported?h(GLBView,{key:viewModel.root.uuid,model:viewModel,cam,setCam,grid,selectedPart,
     selectPart:selectComponent,axisEdges:choosingAxis&&!busy?candidates:[],chooseAxis,contacts:compareBefore?[]:contacts,
     manualPatch:selectingRegion||compareBefore?null:manualPatch,holeAppearance:showHoleAppearance&&!selectingRegion&&!compareBefore?holeEdit:null,
     regionFaces:compareBefore?null:regionFaces,regionPreview:regionReady&&!compareBefore?regionPreview:null,
     selectFace:toggleRegionFace,comparing:Boolean(simplifyPlan||solidPreview||compareBefore)}):
     h(View,{key:mode,verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,setDims,locked,unit})),
-    h('footer',null,h('span',null,imported?format(viewModel.analysis.points.length)+' رأس هندسی':'۸ رأس'),
-     !imported&&h('span',null,format(faces.length)+' وجه'),
-     h('span',null,format(imported?viewModel.analysis.triangleCount:faces.length*2)+' مثلث')))));
+    h('footer',null,h('span',null,referencePreview||imported?
+      format((referencePreview??viewModel).analysis.points.length)+' رأس هندسی':'۸ رأس'),
+     !referencePreview&&!imported&&h('span',null,format(faces.length)+' وجه'),
+     h('span',null,format(referencePreview||imported?(referencePreview??viewModel).analysis.triangleCount:faces.length*2)+' مثلث')))));
 }
 class CubeErrorBoundary extends React.Component{
  constructor(props){super(props);this.state={failed:false}}

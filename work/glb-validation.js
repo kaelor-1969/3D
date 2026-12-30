@@ -129,7 +129,7 @@ function verifyAnimationInput(json,root,animations,associations){
  }
 }
 
-function verifyAnimationOutput(data,root,animations){
+function verifyAnimationOutput(data,root,animations,exportedNodes){
  const {json,binaryStart}=readGLBMetadata(data);
  const definitions=json.animations??[];
  const view=new DataView(data);
@@ -158,7 +158,7 @@ function verifyAnimationOutput(data,root,animations){
      const interpolation=track.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline?'CUBICSPLINE':
        track.getInterpolation()===T.InterpolateDiscrete?'STEP':'LINEAR';
      if(!node||channel.target.path!==paths[binding.propertyName]||channel.target.node===undefined||
-       (node.name&&json.nodes[channel.target.node]?.name!==node.name)||sampler.interpolation!==interpolation||
+       channel.target.node!==exportedNodes.get(node)||sampler.interpolation!==interpolation||
        !readMatches(sampler.input,track.times)||!readMatches(sampler.output,track.values))fail();
    }
  }

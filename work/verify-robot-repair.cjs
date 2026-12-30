@@ -71,8 +71,18 @@ const {chromium}=require('./browser-test.cjs');
      }
      const binary=(await encodeGLB(original)).binary;
      const reread=await fromBytes(binary);
+     function jointNames(data){
+       const {json}=readGLBMetadata(data);
+       return [...new Set(json.skins.map(({joints})=>JSON.stringify(joints.map(index=>json.nodes[index].name))))].sort();
+     }
+     const originalNames=jointNames(bytes.buffer);
+     const exactJointNames=JSON.stringify(jointNames(binary))===JSON.stringify(originalNames);
+     const project=await encodeCubeProject(original,{undo:[],redo:[]},{});
+     const restoredProject=await loadCubeProject(new File([project],'robot.cube'));
+     const projectJointNames=JSON.stringify(jointNames((await encodeGLB(restoredProject.model)).binary))===JSON.stringify(originalNames);
      const cleaned=save?Array.from(new Uint8Array(binary)):null;
-     return {results,validation:original.validation,cleaned,exported:{...reread.validation,clips:reread.animations.length}};
+     return {results,validation:original.validation,cleaned,exported:{...reread.validation,clips:reread.animations.length,
+       exactJointNames,projectJointNames}};
    },{data:await readFile(robot,'base64'),save:Boolean(process.argv[4])});
    assert.equal(validation.originalErrors,752);
    assert.equal(validation.errors,0);
@@ -80,6 +90,8 @@ const {chromium}=require('./browser-test.cjs');
    assert.equal(exported.errors,0);
    assert.equal(exported.normalizedWeights,undefined);
    assert.equal(exported.clips,14);
+   assert.equal(exported.exactJointNames,true);
+   assert.equal(exported.projectJointNames,true);
    for(const result of results){
      assert.equal(result.faces,4);
      assert.ok(result.poses>=42);

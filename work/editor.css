@@ -154,6 +154,20 @@ input[type=checkbox]{accent-color:var(--gold);width:15px;height:15px;margin:0;cu
 .repair-actions button{font-size:12px;padding-inline:5px}
 .local-commands form{display:grid;gap:6px;margin-top:8px}
 .local-commands input[type=text]{min-width:0;width:100%}
+.reference-box form,.reference-box fieldset{display:grid;gap:8px;margin-top:8px;min-width:0}
+.reference-box fieldset{border:1px solid var(--line);border-radius:8px}
+.reference-box input:not([type=checkbox]){min-width:0;width:100%}
+.reference-dimensions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.reference-image{position:relative;width:fit-content;max-width:100%}
+.reference-image img{display:block;max-width:100%;max-height:220px;cursor:crosshair}
+.reference-image canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.reference-game[open]>*:not(summary){display:block;margin-block:7px}
+.humanoid-rig[open]>*:not(summary){display:block;margin-block:7px}
+.rig-plane{position:relative;max-width:260px;aspect-ratio:1;background:var(--field);cursor:crosshair}
+.rig-plane canvas{display:block;width:100%;height:100%;pointer-events:none}
+.rig-plane span{position:absolute;transform:translate(-50%,-50%);border-radius:100%;padding:0 5px;background:var(--panel);border:1px solid #a6ddd4;font-size:11px;pointer-events:none}
+.rig-plane span[data-current=true]{background:#ffe623;color:#171717}
+.reference-image span{position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#ffe623;color:#171717;border-radius:100%;padding:2px 5px;font-size:11px}
 .repair-result:empty{display:none}
 .repair-result{padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--field);font-size:12px}
 .manual-holes{display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--line)}

@@ -1,12 +1,27 @@
 // Commands take the current imported model and explicit operation parameters.
-// Results are a report, a candidate to review, or a user-facing error.
+// Results describe a read-only inspection, a preview, a delivery, or an error.
 function meshCommandError(error){return {kind:'error',error}}
 
 const meshCommandUnavailable='این فرمان در وضعیت فعلی مدل قابل اجرا نیست.';
 
-function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
+function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress,internalModel}){
+ if(command.action==='import')return {kind:'fileSelection'};
+ if(command.action==='export'){
+   const source=model??internalModel;
+   if(!source)return meshCommandError('ابتدا یک مدل وارد کنید.');
+   return downloadGLB(source).then(delivery=>({kind:'download',...delivery}));
+ }
  if(!model)return meshCommandError('ابتدا یک مدل وارد کنید.');
  const {analysis}=model;
+ if(command.action==='inspectAnimation'){
+   const bones=new Set(),morphs=new Set();
+   for(const {mesh} of analysis.meshes){
+     for(const bone of mesh.skeleton?.bones??[])bones.add(bone);
+     for(const name of Object.keys(mesh.morphTargetDictionary??{}))morphs.add(name);
+   }
+   return {kind:'animationReport',boneCount:bones.size,morphs:[...morphs],
+     clips:(model.animations??[]).map(({name,duration,tracks})=>({name,duration,trackCount:tracks.length}))};
+ }
  if(command.action==='scan'){
    if(model.hinge)return meshCommandError(meshCommandUnavailable);
    return inspectMeshIntersections(analysis,onProgress).then(report=>({kind:'report',report}));
@@ -18,6 +33,8 @@ function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
    if(budget===undefined)return meshCommandError('چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟');
    if(!Number.isSafeInteger(budget)||budget<1||budget>=analysis.triangleCount)
      return meshCommandError('تعداد هدف باید دست‌کم یک و کمتر از تعداد فعلی مثلث‌ها باشد.');
+   if(preserveContacts&&analysis.meshes.some(owner=>owner.deformed))
+     return meshCommandError('جلوگیری از تداخل تازه برای مش اسکلت‌دار یا دارای تغییر شکل رأسی در دسترس نیست.');
    return prepareMeshSimplification(model,budget,preserveContacts);
  }
  if(command.action==='repair')return prepareMeshRepairCommand(command,model,scan,zone,selectedHole);
@@ -27,8 +44,7 @@ function runMeshCommand(command,{model,scan,zone,selectedHole,onProgress}){
 async function prepareMeshSimplification(model,budget,preserveContacts){
  await MeshoptSimplifier.ready;
  if(!MeshoptSimplifier.supported)return meshCommandError('پیش‌نمایش کاهش مثلث در این مرورگر در دسترس نیست.');
- const protect=preserveContacts&&!model.analysis.meshes.some(owner=>owner.deformed);
- const plan=protect?await previewProtectedSimplification(model,budget):simplifyGLBPlan(model,budget);
+ const plan=preserveContacts?await previewProtectedSimplification(model,budget):simplifyGLBPlan(model,budget);
  return plan.error?meshCommandError(plan.error):{kind:'simplification',plan};
 }
 

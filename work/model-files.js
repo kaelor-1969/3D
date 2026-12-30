@@ -24,12 +24,16 @@ function parseLocalMeshCommand(input){
    return {question:'مدل برای کدام کاربرد آماده شود؟ یک کاربرد را مشخص کنید.'};
  }
  const commands=new Map([
+   ['وارد کردن مدل','import'],['وارد کردن glb','import'],
+   ['بررسی انیمیشن','inspectAnimation'],['بررسی اسکلت و انیمیشن','inspectAnimation'],
+   ['خروجی glb','export'],['دریافت glb','export'],
    ['بررسی تداخل','scan'],['بررسی تداخل سطوح','scan'],['تحلیل تداخل','scan'],
    ['واگرد','undo'],['بازانجام','redo'],['یک مرحله برگرد','undo'],['برگرد به مرحله قبل','undo'],
    ['اصلاح قبلی رو برگردون','undo'],['دوباره انجام بده','redo'],
    ['بررسی خودتقاطع','scan'],['تداخل ها رو نشون بده','scan']
  ]);
- if(commands.has(command))return {action:commands.get(command)};
+ const namedAction=commands.get(command.replace(/GLB/gi,'glb'));
+ if(namedAction)return {action:namedAction};
  const repair=command.replace(/^پیش نمایش /,'');
  if(/^(?:اصلاح خودکار|ترمیم خودکار|رفع خودکار ایرادها)$/.test(repair))return {action:'repair',method:'automatic'};
  if(repair==='پاک سازی هندسه')return {action:'repair',method:'cleanup'};
@@ -46,6 +50,11 @@ function parseLocalMeshCommand(input){
    return {action:'scan'};
  if(repair==='حذف مثلث های تکراری'||/^(?:(?:مثلث های|وجه های|سطح های) تکراری|تکراری ها)(?: را| رو)? (?:حذف کن|پاک کن|بردار)$/.test(repair))
    return {action:'repair',method:'duplicates'};
+ const protectedReduction=repair.match(/^(.+) بدون تداخل تازه$/);
+ if(protectedReduction){
+   const step=parseLocalMeshCommand(protectedReduction[1]);
+   return step?.action==='simplify'?{...step,preserveContacts:true}:null;
+ }
  const budget=repair.match(/^(?:کاهش(?: تعداد)?(?: مثلث(?: ها)?)? به ([0-9٬,]+) مثلث|(?:تعداد )?مثلث ها(?: را| رو)? (?:به|تا) ([0-9٬,]+)(?: مثلث)? (?:برسان|کم کن|کاهش بده))$/);
  if(budget){
    const count=Number((budget[1]??budget[2]).replace(/[٬,]/g,''));
@@ -56,7 +65,7 @@ function parseLocalMeshCommand(input){
  const percentage=command.match(/^(?:(?:مدل|مش|مثلث ها|تعداد مثلث ها)(?: را| رو)? )?([0-9]{1,2})\s*(?:درصد|[%٪]) (?:سبک(?: تر)? کن|کم کن|کاهش بده)$/)?.[1];
  if(percentage&&Number(percentage)>0)return {action:'simplify',ratio:1-Number(percentage)/100};
  if(repair==='کاهش مثلث'||/^(?:(?:این )?(?:مدل|مش) (?:را |رو )?)?(?:سبک(?: تر)? کن|ساده(?: تر)? کن|بهینه کن)$/.test(repair))
-   return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟'};
+   return {action:'simplify',question:'چند درصد از مثلث‌ها کم شود یا تعداد نهایی چند باشد؟ مثلاً «۲۰٪» یا «۴۰۹۲» مثلث.'};
  if(/^(?:ترمیم|بستن سوراخ|ترمیم سوراخ)$/.test(repair)||/^(?:(?:مدل|مش|تداخل ها|سوراخ ها|ایرادها) (?:را |رو )?)?(?:درست کن|ترمیم کن|اصلاح کن|ببند|برطرف کن)$/.test(repair))
    return {action:'repair',question:'کدام ناحیه باید اصلاح شود؟ شمارهٔ سوراخ یا روش ترمیم را مشخص کنید.'};
  return null;
@@ -81,6 +90,8 @@ function clarifyMeshCommand(input,action){
  if(parsed?.action===action&&!parsed.question)return parsed;
  if(action==='simplify'){
    if(/^[0-9]{1,2}\s*(?:درصد|[%٪])$/.test(answer))return parseLocalMeshCommand(answer+' کم کن');
+   if(/^(?:[0-9]+|[0-9]{1,3}(?:[٬,][0-9]{3})+)$/.test(answer))
+     return parseLocalMeshCommand('کاهش به '+answer+' مثلث');
    if(/^[0-9٬,]+ مثلث$/.test(answer))return parseLocalMeshCommand('کاهش به '+answer);
  }
  if(action==='repair'&&/^سوراخ [1-9][0-9]*$/.test(answer))return parseLocalMeshCommand('ترمیم '+answer);
@@ -95,6 +106,7 @@ function meshCommandLabel(step){
    exterior:'پیش‌نمایش بازسازی پوستهٔ بیرونی','open-shell':'پیش‌نمایش ضخیم‌کردن مش باز'
  }[step.method];
  return {scan:'بررسی تداخل',simplify:'پیش‌نمایش کاهش مثلث',undo:'واگرد',redo:'بازانجام',
+   import:'وارد کردن مدل',inspectAnimation:'بررسی اسکلت و انیمیشن',export:'خروجی GLB',
    usage:'نمایش راهنمای کاربرد',suggestUsage:'پیشنهاد کاربرد مدل'}[step.action];
 }
 

@@ -31,6 +31,8 @@ function App(){
  const [cam,setCam]=useState(home),[grid,setGrid]=useState(true),[measure,setMeasure]=useState(true),[locked,setLocked]=useState(false);
  const [edit,setEdit]=useState(null);
  const [imported,setImported]=useState(null),[loading,setLoading]=useState(false),[message,setMessage]=useState('');
+ const [referencePreview,setReferencePreview]=useState(null),[referenceCamera,setReferenceCamera]=useState(home);
+ const [referenceComparison,setReferenceComparison]=useState(null);
  const [exporting,setExporting]=useState(false),[exportResult,setExportResult]=useState(null);
  const [repairResult,setRepairResult]=useState(null);
  const [history,setHistory]=useState({undo:[],redo:[]});
@@ -70,6 +72,7 @@ function App(){
  const [projectSaving,setProjectSaving]=useState(false);
  const [batching,setBatching]=useState(false),[fileBatch,setFileBatch]=useState([]);
  const [command,setCommand]=useState(''),[commandStatus,setCommandStatus]=useState('');
+ const [animationReport,setAnimationReport]=useState(null);
  const [commandPlan,setCommandPlan]=useState(null);
  const [commandQuestion,setCommandQuestion]=useState(null);
  const runningOperation=useRef(false);
@@ -83,7 +86,7 @@ function App(){
  const [preserveContacts,setPreserveContacts]=useState(false);
  const [simplifyPlan,setSimplifyPlan]=useState(null),[simplifyError,setSimplifyError]=useState('');
  const [showSimplified,setShowSimplified]=useState(false);
- const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview);
+ const busy=loading||exporting||simplifying||scanning||projectSaving||batching||compareBefore||Boolean(simplifyPlan||solidPreview||referencePreview);
  const [selectedPart,selectPart]=useState(null);
  const [lidAngle,setLidAngle]=useState(0);
  const [angleBeforeChoice,setAngleBeforeChoice]=useState(null);
@@ -167,6 +170,25 @@ function App(){
    setAngleBeforeChoice(null);
    setAxisHistory([]);
  }
+ function openModel(model,restored,builtin){
+   setImported(model??null);setRepairResult(null);setHistory(restored??{undo:[],redo:[]});
+   setVerts(builtin?.verts??initial());setFaces(builtin?.faces??openCubeFaces);
+   setCubeHistory(builtin?.history??{undo:[],redo:[]});cubeDrag.current=null;
+   setUsage('');setCommandStatus('');setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);
+   setBudgetValue('');setSimplifyError('');resetAxisControls();
+ }
+ function cancelReferencePreview(){
+   releaseReferenceModel(referencePreview);
+   setReferencePreview(null);
+   setReferenceComparison(null);
+ }
+ function acceptReferencePreview(){
+   if(!allowDiscard())return;
+   openModel(referencePreview);
+   setRevision(nextRevision());setExportResult(null);setMessage('');setCam(referenceCamera);
+   setReferencePreview(null);
+   setReferenceComparison(null);
+ }
  async function importFile(e){
    const files=[...e.target.files];
    const file=files.find(file=>modelExtension.test(file.name)||/\.cube$/i.test(file.name));
@@ -177,12 +199,8 @@ function App(){
      const isProject=/\.cube$/i.test(file.name);
      const {model,history:restored,view,builtin}=isProject?await loadCubeProject(file):
        {model:await loadModel(file,files),history:{undo:[],redo:[]}};
-     setImported(model??null);setRepairResult(null);setHistory(restored??{undo:[],redo:[]});
-     setVerts(builtin?.verts??initial());setFaces(builtin?.faces??openCubeFaces);
-     setCubeHistory(builtin?.history??{undo:[],redo:[]});cubeDrag.current=null;
+     openModel(model,restored,builtin);
      const opened=nextRevision();setRevision(opened);setSavedRevision(opened);
-     setUsage('');setCommandStatus('');setCommandPlan(null);setCommandQuestion(null);
-     setBudgetValue('');setSimplifyError('');resetAxisControls();
      if(model?.hinge&&Number.isFinite(view?.lidAngle)){
        const angle=T.MathUtils.clamp(view.lidAngle,0,90);
        setHingeAngle(model.hinge,angle);setLidAngle(angle);
@@ -323,7 +341,8 @@ function App(){
      }else setMessage(error);
    }
    try{
-     const result=await runMeshCommand({...operation,preserveContacts,backend:exteriorBackend},
+     const result=await runMeshCommand({preserveContacts:preserveContacts&&!analysis?.meshes.some(owner=>owner.deformed),
+       backend:exteriorBackend,...operation},
        {model:imported,scan:intersectionScan?.result,zone:intersectionScan?.zone,selectedHole:manualIndex,
          onProgress:progress=>setIntersectionScan({progress})});
      switch(result.kind){
@@ -347,8 +366,11 @@ function App(){
          break;
        case 'simplification':
          resetAxisControls();
-         if(fromCommand)setBudgetValue(String(result.plan.budget));
-         setSimplifyPlan({...result.plan,step});setShowSimplified(true);
+         if(fromCommand){
+           setBudgetValue(String(result.plan.budget));
+           setCommandStatus('');
+         }
+         setSimplifyPlan({...result.plan,step,fromCommand});setShowSimplified(true);
          break;
      }
    }catch(error){
@@ -361,12 +383,27 @@ function App(){
  }
  function cancelSimplification(){
    for(const geometry of simplifyPlan.changes.values())geometry.dispose();
+   if(simplifyPlan.fromCommand)setCommandStatus('پیش‌نمایش لغو شد.');
    setSimplifyPlan(null);
  }
  function commitSimplification(){
    if(applyMeshRepair(model=>applySimplification(model,simplifyPlan),null,
-     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount}))finishCommandStep(simplifyPlan.step);
+     {before:currentCount,after:simplifyPlan.preview.analysis.triangleCount})){
+     if(simplifyPlan.fromCommand)setCommandStatus('کاهش مثلث اعمال شد.');
+     finishCommandStep(simplifyPlan.step);
+   }
    setSimplifyPlan(null);
+ }
+ function simplificationReview(){
+   return h(React.Fragment,null,
+     h('div',{role:'status'},format(currentCount)+' مثلث ← '+format(simplifyPlan.preview.analysis.triangleCount)+' مثلث'),
+     simplifyPlan.poseCheck&&h('small',null,'بیشترین فاصلهٔ نمونه‌های سطح '+format(simplifyPlan.poseCheck.maximum*100)+
+       '٪ از قطر مش در '+format(simplifyPlan.poseCheck.poses)+' حالت شامل وضعیت اولیه'),
+     simplifyPlan.preview.analysis.triangleCount>simplifyPlan.budget&&h('small',null,
+      'نتیجه از بودجهٔ درخواستی بیشتر است. مرزها و محدودیت خطای شکل حفظ شدند.'),
+     h('div',{className:'repair-actions'},
+      h('button',{type:'button',className:'primary',onClick:commitSimplification},'تأیید کاهش مثلث'),
+      h('button',{type:'button',onClick:cancelSimplification},'لغو پیش‌نمایش')));
  }
  function finishCommandStep(step){
    if(step!==undefined)setCommandPlan(plan=>plan?.next===step?{...plan,next:step+1}:plan);
@@ -375,9 +412,16 @@ function App(){
    event.preventDefault();
    if(busy)return;
    setCommandStatus('');
-   const answer=commandQuestion&&clarifyMeshCommand(command,commandQuestion.plan[commandQuestion.index].action);
+   setAnimationReport(null);
+   const pending=commandQuestion?.plan[commandQuestion.index];
+   const answer=pending&&clarifyMeshCommand(command,pending.action);
+   if(answer&&pending.preserveContacts)answer.preserveContacts=true;
    const plan=answer?commandQuestion.plan.map((step,i)=>i===commandQuestion.index?answer:step):planMeshCommand(command);
    const index=plan?.findIndex(step=>step.question)??-1;
+   if(plan?.length>1&&plan.some(step=>step.action==='import')){
+     setCommandStatus('«وارد کردن مدل» را جداگانه اجرا کنید و پس از باز شدن فایل، مراحل بعدی را بنویسید.');
+     return;
+   }
    if(index>=0){
      setCommandPlan(null);
      setCommandQuestion({plan,index});
@@ -393,7 +437,19 @@ function App(){
    if(plan.length===1)executeLocalCommand(plan[0]);
  }
  function executeLocalCommand(parsed,step){
+   if(!imported&&!['import','export'].includes(parsed?.action))
+     return setCommandStatus('ابتدا یک مدل وارد کنید.');
    switch(parsed?.action){
+     case 'import':
+       return openModelPicker();
+     case 'export':
+       return exportFile({fromCommand:true,step});
+     case 'inspectAnimation':{
+       const report=runMeshCommand(parsed,{model:imported});
+       setAnimationReport(report);
+       finishCommandStep(step);
+       return;
+     }
      case 'scan':
      case 'repair':
      case 'simplify':
@@ -417,15 +473,25 @@ function App(){
    }
    finishCommandStep(step);
  }
- async function exportFile(){
+ function openModelPicker(){
+   if(!busy&&runMeshCommand({action:'import'},{}).kind==='fileSelection')picker.current.click();
+ }
+ async function exportFile({fromCommand=false,step}={}){
+   if(busy||runningOperation.current)return;
+   runningOperation.current=true;
    setExporting(true);
    setExportResult(null);
    try{
-     const validation=await downloadGLB(imported??builtinCubeModel(verts,faces));
-     setExportResult({ok:true,text:'خروجی GLB آماده شد.',validation});
+     const {validation,missingUVs}=await runMeshCommand({action:'export'},
+       {model:imported,internalModel:imported?null:builtinCubeModel(verts,faces)});
+     setExportResult({ok:true,text:'خروجی GLB آماده شد.',validation,missingUVs,fromCommand});
+     if(fromCommand)setCommandStatus('خروجی GLB آماده شد · '+format(validation.errors)+' خطا · '+format(validation.warnings)+' هشدار');
+     finishCommandStep(step);
    }catch(error){
-     setExportResult({ok:false,text:error.cubeMessage??'ساخت خروجی GLB انجام نشد.'});
-   }finally{setExporting(false)}
+     const text=error.cubeMessage??'ساخت خروجی GLB انجام نشد.';
+     setExportResult({ok:false,text});
+     if(fromCommand)setCommandStatus(text);
+   }finally{runningOperation.current=false;setExporting(false)}
  }
  function change(i,value){
    setEdit({i,value});const n=Number(value)/factor;
@@ -434,6 +500,9 @@ function App(){
    if(next.every(d=>d>=.001&&d<=100))setDims(next);
  }
  const check=(label,on,set)=>h('label',null,h('input',{type:'checkbox',checked:on,onChange:()=>set(!on)}),label);
+ const godotImportHint=exportResult?.missingUVs&&h('small',{className:'glb-validation'},
+   'بخشی از این GLB بدون UV است. اگر Godot هنگام ورود خطای Tangent داد، در تنظیمات Import همین فایل، ',
+   h('bdi',null,'Ensure Tangents'),' را خاموش و فایل را دوباره وارد کنید.');
  return h(React.Fragment,null,
   h('header',{className:'topbar'},
    h('div',{className:'brand'},h('span',{className:'brand-icon'},icon(cubeIcon,23)),
@@ -444,12 +513,47 @@ function App(){
     h('input',{type:'file',id:'batch-files',accept:'.glb,.obj,.fbx,.mtl,image/*',multiple:true,ref:batchPicker,onChange:processBatch,hidden:true,disabled:busy}),
     h('button',{type:'button',disabled:busy,onClick:()=>batchPicker.current.click()},'اصلاح گروهی مدل‌ها'),
     h('button',{type:'button',disabled:busy,onClick:saveProject},projectSaving?'در حال ذخیره…':'ذخیرهٔ پروژه'),
-    h('button',{type:'button',disabled:busy,onClick:exportFile},
+    h('button',{type:'button',disabled:busy,onClick:()=>exportFile()},
      icon('M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5',16),exporting?'در حال ساخت خروجی…':'خروجی GLB'),
-    h('button',{className:'primary',type:'button',disabled:busy,onClick:()=>picker.current.click()},
+    h('button',{className:'primary',type:'button',disabled:busy,onClick:openModelPicker},
      icon('M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5',16),'وارد کردن GLB'),
-    h('button',{type:'button',disabled:busy,onClick:()=>picker.current.click()},'OBJ، FBX یا پروژه'))),
+    h('button',{type:'button',disabled:busy,onClick:openModelPicker},'OBJ، FBX یا پروژه'))),
   h('main',null,h('aside',{'aria-label':'ابزارهای مدل'},
+   h(ReferenceSilhouetteForm,{busy,preview:referenceComparison,model:referencePreview,onPreview:({model,comparison})=>{
+     setReferenceCamera(home);setReferencePreview(model);setReferenceComparison(comparison);
+   },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview}),
+   h(ReferenceBoxForm,{busy,preview:referenceComparison?null:referencePreview,onPreview:model=>{
+     setReferenceCamera(home);setReferencePreview(model);
+   },onCancel:cancelReferencePreview,onAccept:acceptReferencePreview}),
+   imported&&h(HumanoidRigForm,{key:imported.root.uuid,model:imported,busy}),
+   h('details',{className:'local-commands'},
+     h('summary',null,'فرمان فارسی آفلاین'),
+     h('form',{onSubmit:runLocalCommand},
+       h('label',{htmlFor:'mesh-command'},'فرمان مدل'),
+       h('input',{id:'mesh-command',type:'text',value:command,maxLength:320,disabled:busy,
+         onChange:event=>{
+           setCommand(event.target.value);setCommandPlan(null);
+           if(!commandQuestion)setCommandStatus('');
+         }}),
+       h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
+       h('small',null,imported?'نمونه «بررسی اسکلت و انیمیشن» یا «بررسی تداخل و سپس خروجی GLB»':
+         'برای شروع، «وارد کردن مدل» را بنویسید.'),
+       commandStatus&&h('div',{role:'status'},commandStatus)),
+     simplifyPlan?.fromCommand&&simplificationReview(),
+     exportResult?.fromCommand&&godotImportHint,
+     animationReport&&h('div',{role:'status'},
+       h('p',null,format(animationReport.boneCount)+' استخوان · '+format(animationReport.clips.length)+' کلیپ · '+
+         format(animationReport.morphs.length)+' کنترل تغییر شکل'),
+       animationReport.clips.length>0&&h('details',null,h('summary',null,'نام و مدت کلیپ‌ها'),
+         h('ul',null,animationReport.clips.map(({name,duration},i)=>h('li',{key:i},
+           h('bdi',null,name||'بدون نام'),' · '+format(duration)+' ثانیه'))))),
+     commandPlan&&h('ol',null,commandPlan.steps.map((step,i)=>h('li',{key:i,
+       'aria-current':i===commandPlan.next?'step':undefined},
+       h('button',{type:'button',disabled:busy||i!==commandPlan.next,
+         onClick:()=>{setCommandStatus('');executeLocalCommand(step,i)}},meshCommandLabel(step)),
+       step.action==='simplify'&&h('small',null,step.budget?' هدف '+format(step.budget)+' مثلث':
+         ' کاهش '+format((1-step.ratio)*100)+'٪'),
+       i<commandPlan.next&&h('small',null,' انجام شد'))))),
    h('section',{className:'model-card'},
     h('div',{className:'model-title'},
      h('span',{className:'model-icon'},icon(cubeIcon,20)),
@@ -457,7 +561,8 @@ function App(){
       imported&&h('div',{className:'filename',dir:'auto'},imported.name)),
      imported&&h('button',{type:'button',disabled:busy,className:'return-cube',
       onClick:()=>{if(!allowDiscard())return;setImported(null);setRepairResult(null);setHistory({undo:[],redo:[]});
-        setSavedRevision(revision);resetAxisControls();setMessage('');setExportResult(null);setCam(home)}},
+        setSavedRevision(revision);resetAxisControls();setMessage('');setExportResult(null);setCam(home);
+        setAnimationReport(null);setCommandPlan(null);setCommandQuestion(null);setCommandStatus('')}},
       'بازگشت به مکعب')),
     loading&&h('div',{role:'status'},'در حال باز کردن فایل…'),
     (batching||fileBatch.length>0)&&h('div',{className:'batch-result','aria-live':'polite'},
@@ -485,6 +590,7 @@ function App(){
       'مدل دارای اسکلت یا تغییر شکل رأسی است. کاهش غیریکنواخت با حالت‌های نمونه‌برداری‌شدهٔ انیمیشن سنجیده می‌شود.'),
     exportResult&&h('small',{role:exportResult.ok?'status':'alert',
      className:exportResult.ok?'hole-closed':'hole-open'},exportResult.text),
+    !exportResult?.fromCommand&&godotImportHint,
     imported&&exportResult?.validation&&h('small',{className:'glb-validation'},
       'اعتبارسنجی خروجی GLB: '+format(exportResult.validation.errors)+' خطا · '+format(exportResult.validation.warnings)+' هشدار'),
     imported&&exportResult?.validation?.codes.length>0&&h('details',{className:'glb-validation'},h('summary',null,'جزئیات هشدار خروجی'),
@@ -499,7 +605,7 @@ function App(){
        return h('li',{key:label,'aria-current':i===stage?'step':undefined},label);
      })),
      h('small',null,format(analysis.boundary.length)+' لبهٔ باز'),
-     repairResult?.after&&h('button',{className:'primary',type:'button',disabled:busy,onClick:exportFile},'دریافت GLB اصلاح‌شده'),
+     repairResult?.after&&h('button',{className:'primary',type:'button',disabled:busy,onClick:()=>exportFile()},'دریافت GLB اصلاح‌شده'),
      h('button',{className:!intersectionScan?.result&&!repairResult?.after?'primary':undefined,type:'button',
        disabled:busy||Boolean(imported.hinge),onClick:()=>executeMeshOperation({action:'scan'})},'بررسی تداخل سطوح'),
      h('details',{className:'repair-diagnostics'},h('summary',null,'جزئیات کیفیت مش'),
@@ -572,22 +678,6 @@ function App(){
          solidPreview.openShell?'اعمال ضخیم‌کردن مش باز':
            solidPreview.exterior?'اعمال بازسازی پوستهٔ بیرونی':solidPreview.local?'اعمال ترمیم موضعی':
              solidPreview.scan?'اعمال ادغام':'تأیید ترمیم'))),
-   imported&&h('details',{className:'local-commands'},
-     h('summary',null,'فرمان فارسی آفلاین'),
-     h('form',{onSubmit:runLocalCommand},
-       h('label',{htmlFor:'mesh-command'},'فرمان مدل'),
-       h('input',{id:'mesh-command',type:'text',value:command,maxLength:320,disabled:busy,
-         onChange:event=>{setCommand(event.target.value);setCommandPlan(null);setCommandStatus('')}}),
-       h('button',{type:'submit',disabled:busy||!command.trim()},'اجرای فرمان'),
-       h('small',null,'نمونهٔ چندمرحله‌ای «تداخل مدل رو چک کن و بعد مثلث‌ها رو نصف کن»'),
-       commandStatus&&h('div',{role:'status'},commandStatus)),
-     commandPlan&&h('ol',null,commandPlan.steps.map((step,i)=>h('li',{key:i,
-       'aria-current':i===commandPlan.next?'step':undefined},
-       h('button',{type:'button',disabled:busy||i!==commandPlan.next,
-         onClick:()=>{setCommandStatus('');executeLocalCommand(step,i)}},meshCommandLabel(step)),
-       step.action==='simplify'&&h('small',null,step.budget?' هدف '+format(step.budget)+' مثلث':
-         ' کاهش '+format((1-step.ratio)*100)+'٪'),
-       i<commandPlan.next&&h('small',null,' انجام شد'))))),
    imported&&h('details',{className:'local-commands',open:usage?true:undefined},
      h('summary',null,'راهنمای آماده‌سازی مدل'),
      h('label',{htmlFor:'model-purpose'},'کاربرد مدل'),
@@ -735,15 +825,7 @@ function App(){
      !Number.isInteger(budget)||budget<1||budget>=currentCount,onClick:()=>executeMeshOperation({action:'simplify',budget})},
      simplifying?'در حال ساخت پیش‌نمایش…':'پیش‌نمایش کاهش مثلث'),
     simplifyError&&h('small',{role:'alert',className:'hole-open'},simplifyError),
-    simplifyPlan&&h(React.Fragment,null,
-     h('div',{role:'status'},format(currentCount)+' مثلث ← '+format(simplifyPlan.preview.analysis.triangleCount)+' مثلث'),
-     simplifyPlan.poseCheck&&h('small',null,'بیشترین فاصلهٔ نمونه‌های سطح '+format(simplifyPlan.poseCheck.maximum*100)+
-       '٪ از قطر مش در '+format(simplifyPlan.poseCheck.poses)+' حالت شامل وضعیت اولیه'),
-     simplifyPlan.preview.analysis.triangleCount>simplifyPlan.budget&&h('small',null,
-      'نتیجه از بودجهٔ درخواستی بیشتر است. مرزها و محدودیت خطای شکل حفظ شدند.'),
-     h('div',{className:'repair-actions'},
-      h('button',{type:'button',className:'primary',onClick:commitSimplification},'تأیید کاهش مثلث'),
-      h('button',{type:'button',onClick:cancelSimplification},'لغو پیش‌نمایش')))),
+    simplifyPlan&&!simplifyPlan.fromCommand&&simplificationReview()),
    imported&&h('section',null,
     h('h3',null,format(analysis.components.length)+' قطعه'),
     analysis.components.length>128?h('form',{className:'part-search',onSubmit:event=>{
@@ -792,7 +874,7 @@ function App(){
    h('section',null,h('h3',null,'نمایش'),check('شبکه زمین',grid,setGrid),!imported&&check('اندازه‌ها',measure,setMeasure))),
    h('article',{className:'viewport','aria-labelledby':'viewport-title'},
     h('div',{className:'viewport-bar'},
-     h('h1',{id:'viewport-title'},'نمای سه‌بعدی'),
+     h('h1',{id:'viewport-title'},referenceComparison?'پیش‌نمایش حجم دورخط':referencePreview?'پیش‌نمایش جعبه':'نمای سه‌بعدی'),
      simplifyPlan&&h('div',{className:'compare-mesh','aria-label':'مقایسهٔ پیش‌نمایش'},
       h('button',{type:'button','aria-pressed':!showSimplified,onClick:()=>setShowSimplified(false)},'قبل'),
       h('button',{type:'button','aria-pressed':showSimplified,onClick:()=>setShowSimplified(true)},'بعد')),
@@ -800,18 +882,21 @@ function App(){
       h('button',{type:'button','aria-pressed':!showHoleAppearance,onClick:()=>setShowHoleAppearance(false)},'قبل از وصله'),
       h('button',{type:'button','aria-pressed':showHoleAppearance,onClick:()=>setShowHoleAppearance(true)},'ظاهر وصله'),
       h('button',{type:'button',onClick:focusHole},'نمای نزدیک')),
-     h('button',{type:'button',onClick:()=>setCam(home)},
+     h('button',{type:'button',onClick:()=>referencePreview?setReferenceCamera(home):setCam(home)},
       icon('M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15',16),'نمای اولیه')),
-    h(CubeErrorBoundary,{key:imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
+    h(CubeErrorBoundary,{key:referencePreview?.root.uuid??imported?.root.uuid??'builtin',message:'نمای سه‌بعدی دچار خطا شد. ابزارهای ذخیره و خروجی در دسترس‌اند.'},
+    referencePreview?h(GLBView,{model:referencePreview,cam:referenceCamera,setCam:setReferenceCamera,grid,
+      selectedPart:null,axisEdges:[],contacts:[],selectPart:()=>{},comparing:true}):
     imported?h(GLBView,{key:viewModel.root.uuid,model:viewModel,cam,setCam,grid,selectedPart,
     selectPart:selectComponent,axisEdges:choosingAxis&&!busy?candidates:[],chooseAxis,contacts:compareBefore?[]:contacts,
     manualPatch:selectingRegion||compareBefore?null:manualPatch,holeAppearance:showHoleAppearance&&!selectingRegion&&!compareBefore?holeEdit:null,
     regionFaces:compareBefore?null:regionFaces,regionPreview:regionReady&&!compareBefore?regionPreview:null,
     selectFace:toggleRegionFace,comparing:Boolean(simplifyPlan||solidPreview||compareBefore)}):
     h(View,{key:mode,verts,faces,edges,update,mode,axis,dims,grid,measure,cam,setCam,setDims,locked,unit})),
-    h('footer',null,h('span',null,imported?format(viewModel.analysis.points.length)+' رأس هندسی':'۸ رأس'),
-     !imported&&h('span',null,format(faces.length)+' وجه'),
-     h('span',null,format(imported?viewModel.analysis.triangleCount:faces.length*2)+' مثلث')))));
+    h('footer',null,h('span',null,referencePreview||imported?
+      format((referencePreview??viewModel).analysis.points.length)+' رأس هندسی':'۸ رأس'),
+     !referencePreview&&!imported&&h('span',null,format(faces.length)+' وجه'),
+     h('span',null,format(referencePreview||imported?(referencePreview??viewModel).analysis.triangleCount:faces.length*2)+' مثلث')))));
 }
 class CubeErrorBoundary extends React.Component{
  constructor(props){super(props);this.state={failed:false}}
