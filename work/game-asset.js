@@ -60,13 +60,13 @@ async function prepareReferenceGameAsset(master,build,[nearBudget,farBudget],onP
      if(level*Math.min(size.x,size.y,size.z)/Math.max(size.x,size.y,size.z)<2)continue;
      onProgress(stage===0?'در حال بررسی مدل نزدیک…':'در حال بررسی مدل دور…');
      await nextFrame();
-     const {model}=build(level);
+     const {model,comparison}=build(level);
      try{
        const {analysis}=model;
        if(analysis.triangleCount>ceiling||!closedGameMesh(model)||topology(model)!==signature)continue;
        const materialMaps=new Set(analysis.meshes.flatMap(({mesh})=>
          (Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(material=>material.map).filter(Boolean)));
-       if(materialMaps.size!==2)continue;
+       if(materialMaps.size!==comparison.length)continue;
        const radius=diameter*limit;
        const distance=Math.max(gameSurfaceDistance(analysis,master.analysis,radius),gameSurfaceDistance(master.analysis,analysis,radius));
        if(!Number.isFinite(distance)||distance>radius)continue;
@@ -75,7 +75,7 @@ async function prepareReferenceGameAsset(master,build,[nearBudget,farBudget],onP
        const {binary,validation,missingUVs}=await encodeGLB(model);
        if(missingUVs||validation.errors)continue;
        files[file]=new Uint8Array(binary);
-       reports.push({file,budget,triangles:analysis.triangleCount,resolution:level,sampledDistance:distance/diameter,
+       reports.push({file,budget,triangles:analysis.triangleCount,resolution:level,textures:materialMaps.size,sampledDistance:distance/diameter,
          openEdges:0,contacts:0,validation});
        break;
      }finally{releaseReferenceModel(model)}

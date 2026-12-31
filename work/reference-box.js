@@ -93,7 +93,7 @@ function ReferenceOutline({points,projection}){
    'data-projected-model':Boolean(projection)});
 }
 
-function ReferenceImage({label,value,setValue,disabled,contour=false,projection}){
+function ReferenceImage({label,value,setValue,disabled,contour=false,projection,onClear}){
  const [source,setSource]=React.useState(null),[failed,setFailed]=React.useState(false);
  const url=source?.file===value.file?source?.url:null;
  React.useEffect(()=>{
@@ -127,7 +127,8 @@ function ReferenceImage({label,value,setValue,disabled,contour=false,projection}
    failed&&h('small',{role:'alert'},'تصویر باز نشد. یک تصویر PNG، JPEG یا WebP انتخاب کنید.'),
    contour&&value.points.length>0&&h('button',{type:'button',
      onClick:()=>setValue({...value,points:value.points.slice(0,-1)})},'حذف نقطهٔ آخر'),
-   value.points.length>0&&h('button',{type:'button',onClick:()=>setValue({...value,points:[]})},'پاک‌کردن گوشه‌ها'));
+   value.points.length>0&&h('button',{type:'button',onClick:()=>setValue({...value,points:[]})},'پاک‌کردن گوشه‌ها'),
+   onClear&&h('button',{type:'button',onClick:onClear},'حذف '+label));
 }
 
 function ReferenceDimensions({disabled}){

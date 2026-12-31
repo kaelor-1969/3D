@@ -47,7 +47,7 @@ async function run(){
      page.on('pageerror',error=>errors.push(error.message));
      await page.goto(pathToFileURL(resolve(process.argv[2]??'outputs/Cube.html')).href);
      assert.equal(await page.evaluate(()=>navigator.onLine),false);
-     const panel=page.locator('details.reference-box').filter({hasText:'ساخت حجم از دورخط دو نما'});
+     const panel=page.locator('details.reference-box').filter({hasText:'ساخت حجم از دورخط'});
      await panel.locator('summary').click();
      const labels=['نمای روبه‌رو','نمای راست'];
      const shapes=[fixture.front,fixture.right];
